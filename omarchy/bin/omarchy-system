@@ -1,9 +1,10 @@
 #!/bin/bash
 case $1 in
   suspend|hibernate)
-    # lock before sleeping, so it wakes up locked
-    omarchy-system-lock
-    for _ in {1..30}; do [[ $(omarchy-shell lock status 2>/dev/null | jq -r .secure) == true ]] && break; sleep 0.1; done
+    if ! omarchy-system-lock-secure 8; then
+      omarchy-notification-send -u critical "Not going to sleep" "The screen could not be locked."
+      echo "omarchy-system: the screen could not be locked, so not going to sleep" >&2; exit 1
+    fi
     exec systemctl "$1" ;;
   logout) exec swaymsg exit ;;
   reboot) exec systemctl reboot ;;

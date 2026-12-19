@@ -55,7 +55,7 @@ def state():
         bar = next((w["rect"] for w in wss if w["output"] == o["name"] and w["visible"]), r)
         monitors.append(dict(id=i, name=o["name"], description=f'{o["make"]} {o["model"]} {o["serial"]}', make=o["make"],
             model=o["model"], serial=o["serial"], width=m.get("width", r["width"]), height=m.get("height", r["height"]),
-            refreshRate=m.get("refresh", 0) / 1000, x=r["x"], y=r["y"], scale=o.get("scale") or 1.0,
+            refreshRate=m.get("refresh", 0) / 1000, x=r["x"], y=r["y"], scale=round(o.get("scale") or 1.0, 5),
             transform={"normal": 0, "90": 1, "180": 2, "270": 3}.get(o.get("transform"), 0), focused=o.get("focused", False),
             dpmsStatus=o.get("power", True), disabled=not o.get("active", True), mirrorOf="none", vrr=False,
             availableModes=[f'{x["width"]}x{x["height"]}@{x["refresh"]/1000:.2f}Hz' for x in o.get("modes", [])],
@@ -71,7 +71,8 @@ def con(expr):
 
 def dispatch(expr):
     """Translate the handful of Lua dispatches the shell and its helpers use."""
-    arg = lambda k: (re.search(k + r'\s*=\s*"?([^",}\s]+)', expr) or [None, None])[1]
+    # Values end up in a Sway command, where ; starts another one: take only plain names and numbers
+    arg = lambda k: (re.search(k + r'\s*=\s*"?([A-Za-z0-9._:-]+)"?\s*[,}]', expr) or [None, None])[1]
     cmd = None
     m = re.match(r"\s*o\.workspaces\.focus\((\d+)", expr)
     if m: cmd = f"workspace number {m[1]}"
@@ -79,18 +80,24 @@ def dispatch(expr):
     elif "window.close" in expr and con(expr): cmd = con(expr) + " kill"
     elif "window.move" in expr:
         ws = arg("workspace")
-        if ws and ws.startswith("special"): cmd = con(expr) + " move scratchpad"
-        elif ws: cmd = f"{con(expr)} move container to workspace number {ws}"
+        if ws and ws.startswith("special") and con(expr): cmd = con(expr) + " move scratchpad"
+        elif ws and ws.isdecimal() and con(expr): cmd = f"{con(expr)} move container to workspace number {ws}"
     elif "dsp.focus" in expr or expr.startswith("focuswindow"):
         if con(expr): cmd = con(expr) + " focus"
         elif arg("monitor"): cmd = f'focus output "{arg("monitor")}"'
-        elif arg("workspace"): cmd = f'workspace number {arg("workspace")}'
+        elif (arg("workspace") or "").isdecimal(): cmd = f'workspace number {arg("workspace")}'
     elif "dsp.dpms" in expr: cmd = "output * power " + ("off" if "disable" in expr else "on")
     if not cmd:
         print("sway bridge: not supported: " + expr.strip()[:120], file=sys.stderr); return 1
     r = sway(cmd.strip()) or [{}]
     ok = all(x.get("success") for x in r)
     print("ok" if ok else "error: " + str(r)); return 0 if ok else 1
+
+def switch_layout(a):
+    """hyprctl switchxkblayout <keyboard> <index>|next|prev"""
+    if len(a) != 2 or not re.fullmatch(r"\d+|next|prev", a[1]) or not re.fullmatch(r'[^"\\\\;\[\]\x00-\x1f]+', a[0]): return 1
+    r = sway(f'input "{a[0]}" xkb_switch_layout {a[1]}') or [{}]
+    ok = all(x.get("success") for x in r); print("ok" if ok else "error: " + str(r)); return 0 if ok else 1
 
 def bridge():
     p = subprocess.Popen(["swaymsg", "-mrt", "subscribe", '["window","workspace","output","input","shutdown"]'],
@@ -119,7 +126,7 @@ def bridge():
                 elif c == "floating": ev.append(["changefloatingmode", a])
                 elif c == "urgent" and k.get("urgent"): ev.append(["urgent", a])
             elif "input" in e:
-                if c == "xkb_layout": ev.append(["activelayout", e["input"].get("xkb_active_layout_name") or ""])
+                if c == "xkb_layout": ev.append(["activelayout", f'{e["input"]["identifier"]},{e["input"].get("xkb_active_layout_name") or ""}'])
             elif c == "focus" and e.get("current"): ev.append(["workspacev2", f'{e["current"]["num"]},{e["current"]["name"]}'])
             elif c == "move" and "current" in e: ev.append(["moveworkspacev2", ""])
             elif c == "reload": ev.append(["configreloaded", ""])
@@ -186,6 +193,7 @@ def main():
     if a[0] == "hyprsunset": return nightlight(a[1:])
     if a[0] == "bridge": return bridge()
     if a[0] == "dispatch": return dispatch(" ".join(a[1:]))
+    if a[0] == "switchxkblayout": return switch_layout(a[1:])
     if a[0] == "reload": return 0
     r = query(a)
     if r is None: print("sway bridge: not supported: " + " ".join(a)[:120], file=sys.stderr); return 1

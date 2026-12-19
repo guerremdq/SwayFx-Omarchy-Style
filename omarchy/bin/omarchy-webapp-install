@@ -102,7 +102,7 @@ fetch_site_icon() {
 
   { [[ -n $icon_url ]] && download_icon "$icon_url" "$dest"; } ||
     download_icon "$origin/apple-touch-icon.png" "$dest" ||
-    download_icon "https://www.google.com/s2/favicons?domain=${site_url}&sz=256" "$dest"
+    download_icon "https://www.google.com/s2/favicons?domain=${origin#*://}&sz=256" "$dest"
 }
 
 desktop_string_escape() {

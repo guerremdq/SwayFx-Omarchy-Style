@@ -12,13 +12,17 @@ theme=${1:?Usage: omarchy-theme-bg-generate <theme-dir>}
 
 background=$(omarchy-theme-color --file "$theme/colors.toml" background 2>/dev/null)
 accent=$(omarchy-theme-color --file "$theme/colors.toml" accent 2>/dev/null)
+# these go into a file name and an ffmpeg filter, so nothing but hex digits (an alpha value is dropped)
+hex='^#?([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$'
+[[ $background =~ $hex ]] && background=${BASH_REMATCH[1]} || background=
+[[ $accent =~ $hex ]] && accent=${BASH_REMATCH[1]} || accent=
 if [[ -z $background || -z $accent ]]; then
-  echo "omarchy-theme-bg-generate: $theme/colors.toml names no background and accent" >&2
+  echo "omarchy-theme-bg-generate: $theme/colors.toml needs a background and an accent like #1a1b26" >&2
   exit 1
 fi
 
 mkdir -p "$theme/backgrounds"
 # ffmpeg instead of ImageMagick, which isn't installed here
-ffmpeg -v error -y -f lavfi -i "color=c=0x${background#\#}:s=3840x2160" -frames:v 1 \
-  -vf "drawtext=fontfile=$HOME/.local/share/fonts/omarchy/omarchy.ttf:text=$(printf '\xee\xa4\x80'):fontsize=432:fontcolor=0x${accent#\#}:x=(w-tw)/2:y=(h-th)/2" \
-  "$theme/backgrounds/omarchy-${background#\#}-${accent#\#}.png" </dev/null  # a name per theme, or the shell keeps showing the old picture
+ffmpeg -v error -y -f lavfi -i "color=c=0x$background:s=3840x2160" -frames:v 1 \
+  -vf "drawtext=fontfile=$HOME/.local/share/fonts/omarchy/omarchy.ttf:text=$(printf '\xee\xa4\x80'):fontsize=432:fontcolor=0x$accent:x=(w-tw)/2:y=(h-th)/2" \
+  "$theme/backgrounds/omarchy-$background-$accent.png" </dev/null  # a name per theme, or the shell keeps showing the old picture

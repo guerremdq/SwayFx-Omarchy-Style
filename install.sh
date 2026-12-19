@@ -38,11 +38,16 @@ echo "== Files"
 old=$HOME/omarchy-sway-backup-$(date +%Y%m%d-%H%M%S); first=0; [[ -f $mark ]] || first=1
 aside() { # keep whatever is already there
   [[ -e $HOME/$1 || -L $HOME/$1 ]] || return 0
-  mkdir -p "$old/$(dirname "$1")" && mv "$HOME/$1" "$old/$1" || stop "could not move your old $1 aside."
+  local to=$old orig
+  # A file from before the first install belongs in the first backup, which uninstall.sh puts back
+  if [[ $first == 0 ]] && ! grep -qsxF "$1" "$state/installed"; then orig=$(<"$mark"); [[ -e $orig/$1 ]] || to=$orig; fi
+  mkdir -p "$to/$(dirname "$1")" && mv "$HOME/$1" "$to/$1" || stop "could not move your old $1 aside."
 }
 put() { # source, place in your home folder
-  [[ -f $1 && -f $HOME/$2 ]] && cmp -s "$1" "$HOME/$2" && return
-  aside "$2"; mkdir -p "$HOME/$(dirname "$2")"; cp -a "$1" "$HOME/$2" || stop "could not copy $2."
+  if ! [[ -f $1 && -f $HOME/$2 ]] || ! cmp -s "$1" "$HOME/$2"; then
+    aside "$2"; mkdir -p "$HOME/$(dirname "$2")"; cp -a "$1" "$HOME/$2" || stop "could not copy $2."
+  fi
+  mkdir -p "$state"; grep -qsxF "$2" "$state/installed" || echo "$2" >> "$state/installed"
 }
 new=.local/share/omarchy-sway
 if [[ $first == 1 ]]; then
@@ -57,7 +62,7 @@ for f in home/.local/bin/*; do put "$f" ".local/bin/${f##*/}"; done
 put omarchy/default/fonts/omarchy/omarchy.ttf .local/share/fonts/omarchy/omarchy.ttf
 for f in config omarchy.conf; do put "home/.config/sway/$f" ".config/sway/$f"; done
 # yours to change: an update leaves these alone
-for f in .config/sway/local.conf .config/sway/gaps.conf .config/kitty/kitty.conf .config/omarchy/shell.json; do
+for f in .config/sway/local.conf .config/sway/displays.conf .config/sway/gaps.conf .config/kitty/kitty.conf .config/omarchy/shell.json; do
   [[ $first == 0 && -e $HOME/$f ]] || put "home/$f" "$f"
 done
 [[ -d $HOME/.config/snippets ]] || cp -a home/.config/snippets "$HOME/.config/"
@@ -91,8 +96,13 @@ if [[ $files == 0 ]]; then
   echo "== Optional"
   systemctl is-enabled -q bluetooth 2>/dev/null || { ask "Turn on Bluetooth?" && sudo systemctl enable --now bluetooth; }
   systemctl is-active -q NetworkManager || echo "The Wi-Fi panel needs NetworkManager, which isn't running. Switching network services can cut your connection, so that is left to you."
-  if command -v brave >/dev/null && [[ ! -e /etc/brave/policies/managed/color.json ]] && ask "Let themes colour Brave? (creates a policy file you can write to)"; then
-    sudo install -d /etc/brave/policies/managed && sudo install -m 644 -o "$USER" /dev/null /etc/brave/policies/managed/color.json && "$HOME/.local/bin/om" omarchy-theme-set-browser
+  # Policies can do anything in Brave, so the file stays root's; you only get to run a helper that changes the colour
+  policy=/etc/brave/policies/managed/color.json helper=/usr/local/bin/omarchy-sway-brave-color
+  if [[ -e $helper ]] || { command -v brave >/dev/null && [[ ! -e $policy || -w $policy ]] && ask "Let themes colour Brave? (adds a small root helper that can only set this colour)"; }; then
+    rule=$(mktemp); echo "#$UID ALL=(root) NOPASSWD: $helper" > "$rule"
+    sudo install -o root -g root -m 755 system/omarchy-sway-brave-color "$helper" && visudo -cqf "$rule" &&
+      sudo install -o root -g root -m 440 "$rule" /etc/sudoers.d/omarchy-sway-brave-color && "$HOME/.local/bin/om" omarchy-theme-set-browser
+    rm -f "$rule"
   fi
   if command -v localsend >/dev/null && systemctl is-active -q ufw && ask "Open firewall port 53317, so LocalSend can receive files?"; then sudo ufw allow 53317 comment LocalSend; fi
 fi

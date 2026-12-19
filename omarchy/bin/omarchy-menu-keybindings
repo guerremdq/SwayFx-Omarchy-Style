@@ -17,9 +17,11 @@ NAMES = [(r"launch-terminal", "Terminal"), (r"launch-browser", "Browser"), (r"la
  (r"toggle-idle", "Automatic lock on/off"), (r"toggle-bar", "Show or hide the bar"), (r"dismissAll", "Dismiss all notifications"), (r"dismissOne", "Dismiss last notification"),
  (r"notifications keyboard", "Use notifications with the keyboard"), (r"showHistory", "Notification history"), (r"toggleDnd", "Silence notifications"), (r"system-lock", "Lock")]
 SAME = {"return": "enter", "escape": "esc", "grave": "`", "comma": ",", "period": ".", "equal": "=", "print": "sysrq"}
-MODS = {"$mod": "M", "Mod4": "M", "Mod1": "A", "Ctrl": "C", "Shift": "S"}
+# Sway ignores case here; a modifier without a short form is listed by its own name
+MODS = {"mod4": "M", "super": "M", "mod1": "A", "alt": "A", "ctrl": "C", "control": "C", "shift": "S"}
 LAYER = {"cmd": "Cmd", "opt": "Option", "control": "Ctrl", "shift": "Shift"}
 ORDER = ["Cmd", "Ctrl", "Option", "Shift"]
+RANK = ["Super"] + ORDER + ["Alt", "Right Alt"]
 KEYD = H + "keyd/default.conf"
 MAC = os.path.exists(KEYD) and "omarchy-sway" in open(KEYD).read()   # installed with --mac-keys
 pressed, layer = {}, ""                       # what keyd sends -> what is pressed
@@ -31,7 +33,9 @@ for line in (open(KEYD) if MAC else ()):
     mods = sorted((LAYER[l] for l in layer.split("+")), key=ORDER.index)
     pressed.setdefault((frozenset(m[2].replace("-", "")), m[3].lower()), (mods, m[1]))
 def lines(path):
-    for line in open(path):
+    try: text = open(path, errors="replace").read().splitlines()
+    except OSError: return
+    for line in text:
         if re.match(r"include [\w.-]+$", line.strip()): yield from lines(os.path.join(os.path.dirname(path), line.split()[1]))
         else: yield line.strip()
 vars = {}
@@ -39,12 +43,12 @@ for line in lines(H + "sway/config"):
     if m := re.match(r"set (\$\S+) (.*)", line): vars[m[1]] = m[2]; continue
     m = re.match(r"bindsym (?:--\S+ )*(\S+) (.*)", line)
     if not m or m[1].startswith("XF86"): continue
-    act = m[2]
-    for k in sorted(vars, key=len, reverse=True): act = act.replace(k, vars[k])
-    *mods, key = m[1].split("+")
-    sent = (frozenset(MODS[x] for x in mods), SAME.get(key.lower(), key.lower()))
+    combo, act = m[1], m[2]
+    for k in sorted(vars, key=len, reverse=True): combo, act = combo.replace(k, vars[k]), act.replace(k, vars[k])
+    *mods, key = combo.split("+")
+    sent = (frozenset(MODS.get(x.lower(), x) for x in mods), SAME.get(key.lower(), key.lower()))
     if sent in pressed: pmods, pkey = pressed[sent]
-    else: pmods, pkey = sorted(({"M": "Option" if MAC else "Super", "A": "Right Alt" if MAC else "Alt", "C": "Ctrl", "S": "Shift"}[x] for x in sent[0]), key=lambda x: (["Super"] + ORDER + ["Alt", "Right Alt"]).index(x)), key
+    else: pmods, pkey = sorted(({"M": "Option" if MAC else "Super", "A": "Right Alt" if MAC else "Alt", "C": "Ctrl", "S": "Shift"}.get(x, x) for x in sent[0]), key=lambda x: (RANK.index(x) if x in RANK else 99, x)), key
     if (n := re.match(r"workspace number (\d+)", act)): name = f"Workspace {n[1]}"
     elif (n := re.match(r"move container to workspace number (\d+)", act)): name = f"Move window to workspace {n[1]}"
     elif (n := re.match(r"(focus|move) (left|right|up|down)$", act)): name = f"{n[1].capitalize()} {'window ' if n[1] == 'move' else ''}{n[2]}"

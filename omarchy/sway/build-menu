@@ -32,7 +32,7 @@ add("setup.config", "", "Config")
 for k, l, f in (("sway", "Sway", "~/.config/sway/config"), ("local", "Sway, this computer", "~/.config/sway/local.conf"),
                 ("shell", "Bar and dock", "~/.config/omarchy/shell.json"), ("menu", "Menu additions", "~/.config/omarchy/extensions/omarchy-menu.jsonc"),
                 ("kitty", "Kitty", "~/.config/kitty/kitty.conf")): add("setup.config." + k, "", l, edit(f))
-out["trigger.share.receive"] = {"icon": src["trigger.share.receive"]["icon"], "label": "Receive", "action": "setsid localsend"}
+out["trigger.share.receive"] = {"icon": src["trigger.share.receive"]["icon"], "label": "Receive", "action": "setsid localsend", "when": "command -v localsend >/dev/null"}
 out["system.suspend"] = {"icon": src["system.suspend"]["icon"], "label": "Suspend", "action": "omarchy-system suspend"}
 add("setup.default", src["setup.default"]["icon"], "Defaults")
 def choices(kind, label, options):
@@ -46,12 +46,13 @@ choices("browser", "Browser", [("brave", "Brave", "brave"), ("chrome", "Chrome",
 choices("terminal", "Terminal", [("kitty", "Kitty", "kitty"), ("foot", "Foot", "foot"), ("alacritty", "Alacritty", "alacritty"), ("ghostty", "Ghostty", "ghostty")])
 choices("editor", "Editor", [("neovim", "Neovim", "nvim"), ("vscode", "VS Code", "code"), ("vim", "Vim", "vim"), ("micro", "Micro", "micro"),
     ("gnome", "Text Editor", "gnome-text-editor"), ("zed", "Zed", "zeditor"), ("helix", "Helix", "helix")])
-add("install", "󰉉", "Install"); add("install.package", "󰣇", "Package", term("pkg-menu install")); add("install.aur", "󰣇", "AUR", term("pkg-menu aur"))
+AUR = "command -v yay >/dev/null || command -v paru >/dev/null"
+add("install", "󰉉", "Install"); add("install.package", "󰣇", "Package", term("pkg-menu install")); add("install.aur", "󰣇", "AUR", term("pkg-menu aur"), when=AUR)
 add("install.webapp", src["install.webapp"]["icon"], "Web App", term("omarchy-webapp-install"))
 add("install.theme", "󰸌", "Theme", "setsid kitty --class org.omarchy.themes --title Themes omarchy-theme-browse")
 add("install.theme-link", "󰌹", "Theme from link", term("omarchy-theme-install"))
 add("remove", "󰭌", "Remove"); add("remove.package", "󰣇", "Package", term("pkg-menu remove"))
-add("remove.webapp", src["install.webapp"]["icon"], "Web App", "omarchy-webapp-remove"); add("remove.theme", "󰸌", "Theme", "omarchy-theme-remove"); add("update", "", "Update"); add("update.system", "󰣇", "System", term("sudo pacman -Syu")); add("update.aur", "󰣇", "System and AUR", term("yay -Syu"))
+add("remove.webapp", src["install.webapp"]["icon"], "Web App", "omarchy-webapp-remove"); add("remove.theme", "󰸌", "Theme", "omarchy-theme-remove"); add("update", "", "Update"); add("update.system", "󰣇", "System", term("sudo pacman -Syu")); add("update.aur", "󰣇", "System and AUR", term("pkg-menu aur-update"), when=AUR)
 add("update.themes", "󰸌", "Themes", term("omarchy-theme-update"))
 add("learn", "󰧑", "Learn")
 add("learn.keybindings", "", "Keybindings", "omarchy-shell shell summon omarchy.menu '{\"mode\":\"keybindings\"}'")
@@ -71,9 +72,10 @@ take("appearance.windows.gaps-on", GAPS, f"[[ $({GAPS} --status) == off ]]")
 take("appearance.windows.gaps-off", GAPS, f"[[ $({GAPS} --status) == on ]]")
 take("appearance.windows.transparency");
 for k in ("opaque", "transparent"): take("appearance.windows.transparency." + k)
-take("system.snapshots"); out["system.snapshots"].pop("provider", None)
-add("system.snapshots.create", "󰐕", "Create Snapshot", job("snapshot-create"))
-add("system.snapshots.list", "󰋚", "List Snapshots", job("snapshot-list"))
+SNAP = "command -v snapper >/dev/null"
+take("system.snapshots", when=SNAP); out["system.snapshots"].pop("provider", None)
+add("system.snapshots.create", "󰐕", "Create Snapshot", job("snapshot-create"), when=SNAP)
+add("system.snapshots.list", "󰋚", "List Snapshots", job("snapshot-list"), when=SNAP)
 add("system.snapshots.manage", "󰋊", "Manage Snapshots", "setsid btrfs-assistant", when="command -v btrfs-assistant >/dev/null")
 take("system.snapshots.restore", job("snapshot-restore"), "grep -q '[.]snapshots/[0-9]*/snapshot' /proc/cmdline")
 for k in ("trigger.tests", "trigger.tests.network-speedtest", "trigger.tests.disk-speedtest"): take(k)

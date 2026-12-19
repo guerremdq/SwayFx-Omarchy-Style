@@ -1,11 +1,10 @@
 #!/bin/bash
-# Tint Brave with the theme. setup/system.sh creates the file this writes to.
-file=/etc/brave/policies/managed/color.json
-[[ -w $file ]] || exit 0
+# Tint Brave with the theme. The policy file belongs to root: install.sh sets up the helper that may change its colour.
+file=/etc/brave/policies/managed/color.json helper=/usr/local/bin/omarchy-sway-brave-color
+[[ -x $helper ]] || exit 0
 color=$(omarchy-theme-color --file "$HOME/.local/state/omarchy/current/theme/colors.toml" background)
 [[ $color =~ ^#[0-9a-fA-F]{6}$ ]] || exit 0
-new="{\"BrowserThemeColor\": \"$color\", \"BrowserColorScheme\": \"device\"}"
-[[ $(<"$file") == "$new" ]] && exit 0
-echo "$new" > "$file"
+[[ ! -w $file ]] && grep -qsF "\"$color\"" "$file" && exit 0
+sudo -n "$helper" "$color" 2>/dev/null || exit 0
 pgrep -x brave >/dev/null && timeout 10 brave --refresh-platform-policy --no-startup-window >/dev/null 2>&1
 exit 0

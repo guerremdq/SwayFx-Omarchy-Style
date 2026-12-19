@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Lock the screen before the computer sleeps, whatever started it: the lid, a key, a low battery or systemctl suspend.
+logind waits for us, but only for a few seconds (InhibitDelayMaxSec, 5 by default), then sleeps anyway."""
+import os, socket, subprocess, sys
+from gi.repository import Gio, GLib
+L = ("org.freedesktop.login1", "/org/freedesktop/login1")
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+held, job = None, None
+
+def hold():
+    global held
+    if held is not None: return
+    try:
+        r, fds = bus.call_with_unix_fd_list_sync(*L, L[0] + ".Manager", "Inhibit",
+            GLib.Variant("(ssss)", ("sleep", "Omarchy on Sway", "Lock the screen first", "delay")), None, 0, 5000, None, None)
+        held = fds.get(r[0])
+    except GLib.Error as e: print("omarchy-sleep-lock:", e.message, file=sys.stderr)
+
+def release():
+    global held
+    if held is not None: os.close(held); held = None
+
+def budget():
+    try: us = bus.call_sync(*L, "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", (L[0] + ".Manager", "InhibitDelayMaxUSec")),
+                            None, 0, 1000, None)[0]
+    except GLib.Error: us = 5000000
+    return max(1, min(12, us // 1000000 - 1))
+
+def sleeping(_c, _s, _p, _i, _n, args):
+    global job
+    if not args[0]: hold(); return          # awake again
+    if job: return
+    job = subprocess.Popen(["omarchy-system-lock-secure", str(budget())])
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, job.pid, done)
+
+def done(_pid, status):
+    global job
+    job = None
+    if status: print("omarchy-sleep-lock: going to sleep without a lock", file=sys.stderr)
+    release()
+
+bus.signal_subscribe(L[0], L[0] + ".Manager", "PrepareForSleep", L[1], None, 0, sleeping)
+# logind restarted: the old hold is gone
+Gio.bus_watch_name_on_connection(bus, L[0], 0, lambda *a: hold(), lambda *a: release())
+loop = GLib.MainLoop()
+sway = socket.socket(socket.AF_UNIX); sway.connect(os.environ["SWAYSOCK"])    # leave together with Sway
+GLib.io_add_watch(sway.fileno(), GLib.IOCondition.HUP | GLib.IOCondition.ERR, lambda *a: loop.quit())
+loop.run()

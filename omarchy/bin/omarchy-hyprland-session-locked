@@ -1,1 +1,3 @@
-_unavailable
+#!/bin/sh
+# Was this Sway session locked and never unlocked? The lock screen notes it (shell/plugins/lock/Service.qml).
+[ -n "$SWAYSOCK" ] && [ "$(cat "${XDG_RUNTIME_DIR:-/tmp}/omarchy-session-locked" 2>/dev/null)" = "$SWAYSOCK" ]

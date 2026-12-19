@@ -15,7 +15,10 @@ MODE="$1"
 shift
 
 if [[ $MODE == "clipboard" ]]; then
-  TEMP_FILE=$(mktemp --suffix=.txt)
+  # In memory and private to you; gone at logout. Earlier ones go after an hour, since LocalSend may still be sending.
+  share=${XDG_RUNTIME_DIR:?}/omarchy-share; mkdir -p -m 700 "$share"
+  find "$share" -type f -mmin +60 -delete
+  TEMP_FILE=$(mktemp -p "$share" clipboard-XXXXXX.txt) || exit 1
   wl-paste >"$TEMP_FILE"
   FILE_ARRAY=("$TEMP_FILE")
 elif (($# > 0)); then
@@ -56,8 +59,3 @@ fi
 
 # Run LocalSend in its own systemd service (detached from terminal)
 exec setsid omarchy-launch-app -- localsend "${FILE_ARRAY[@]}"
-
-# Note: Temporary file will remain until system cleanup for clipboard mode
-# This ensures the file content is available for the LocalSend GUI
-
-exit 0

@@ -118,7 +118,19 @@ Item {
 
     pendingSessionLock = false
     pendingSessionLockTimer.stop()
+    lockMarker.setText(lockMarker.session + "\n")
     sessionLock.locked = true
+  }
+
+  // Sway doesn't tell whether it is locked, so note it for omarchy-hyprland-session-locked.
+  // It is only cleared by unlocking, which is what makes a crash recoverable.
+  FileView {
+    id: lockMarker
+    readonly property string session: Quickshell.env("SWAYSOCK") || ""
+    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/omarchy-session-locked"
+    preload: false
+    blockWrites: true
+    printErrors: false
   }
 
   // ext-session-lock outlives its client, and a restart carries no lock over, so
@@ -252,6 +264,7 @@ Item {
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
+    lockMarker.setText("")
     syncSessionLocked()
     logEvent("unlocked")
     runWake()

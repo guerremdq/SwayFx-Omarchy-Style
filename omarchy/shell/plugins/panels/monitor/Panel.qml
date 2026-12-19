@@ -180,7 +180,7 @@ Panel {
   // picture on every external one, so it needs the built-in display on, not
   // shut in clamshell, and an external one. A mirror set up in
   // the user's own monitors.lua is theirs to undo, so Extend isn't offered.
-  readonly property bool mirrorAvailable: internalEnabled && externalMonitor !== "" && (!mirrorEnabled || mirrorManaged || pendingMirror !== "")
+  readonly property bool mirrorAvailable: false  // Sway cannot mirror displays
   readonly property var mirrorModes: ["mirror", "extend"]
 
   function displayGlyph(entry) {

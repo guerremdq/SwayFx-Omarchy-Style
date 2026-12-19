@@ -81,6 +81,8 @@ include /etc/sway/config.d/*
 
 ### Autostart
 exec $start_shell
+# Lock before sleeping, also when the lid or a power key starts it
+exec $bin/om omarchy-sleep-lock
 # Slight transparency, stronger on unfocused windows
 exec $bin/sway-opacity
 # Blur, rounded corners and animations, when SwayFX is installed
@@ -89,4 +91,6 @@ for_window [app_id="^org\.omarchy\.themes$"] floating enable, resize set 80 ppt 
 for_window [app_id="^org\.omarchy\.screensaver$"] fullscreen enable
 for_window [app_id="^org\.omarchy\.terminal$"] floating enable, resize set 875 600, move position center
 
+# Choices made in the Display panel, then your own settings
+include displays.conf
 include local.conf

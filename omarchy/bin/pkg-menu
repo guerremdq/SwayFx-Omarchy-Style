@@ -1,7 +1,10 @@
 #!/bin/bash
-# pick packages with a search list: install | aur | remove
+# pick packages with a search list: install | aur | remove, or update everything: aur-update
+aur=$(command -v yay || command -v paru)
+case $1 in aur*) [[ $aur ]] || { echo "This needs yay or paru."; exit 1; } ;; esac
 case $1 in
   install) p=$(pacman -Slq | fzf --multi --preview 'pacman -Si {}' --prompt 'Install> ') && sudo pacman -S $p ;;
-  aur) read -rp 'Search the AUR for: ' q && [[ -n $q ]] && yay "$q" ;;
+  aur) read -rp 'Search the AUR for: ' q && [[ -n $q ]] && "$aur" "$q" ;;
+  aur-update) "$aur" -Syu ;;
   remove) p=$(pacman -Qqe | fzf --multi --preview 'pacman -Qi {}' --prompt 'Remove> ') && sudo pacman -Rns $p ;;
 esac

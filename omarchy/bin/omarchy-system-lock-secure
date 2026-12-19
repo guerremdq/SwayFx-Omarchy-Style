@@ -1,0 +1,11 @@
+#!/bin/bash
+# Lock, and return only once the screen really is locked: omarchy-system-lock-secure [seconds]
+# Keeps asking, so it also works while the shell is restarting.
+end=$(( ${EPOCHREALTIME/[.,]/} + ${1:-5} * 1000000 ))
+while (( ${EPOCHREALTIME/[.,]/} < end )); do
+  s=$(timeout 1 omarchy-shell lock status 2>/dev/null | jq -r 'if .secure then "secure" elif .requested then "busy" else "idle" end' 2>/dev/null)
+  [[ $s == secure ]] && exit 0
+  [[ $s == busy ]] || timeout 1 omarchy-shell lock lock >/dev/null 2>&1
+  sleep 0.1
+done
+exit 1

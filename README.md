@@ -68,6 +68,7 @@ for full screen and Option for rarely used ones; the list shows the keys you rea
 ## Make it yours
 
 - `~/.config/sway/local.conf`: keyboard layout, monitors, programs to start. Read last, never overwritten.
+- `~/.config/sway/displays.conf`: what you set in the Display panel. `local.conf` wins if it sets the same display.
 - `~/.config/omarchy/backgrounds/<theme>/`: your wallpapers for a theme. The built-in themes only come with a drawn logo
   (Omarchy ships its wallpapers separately); most community themes bring their own.
 - `~/.config/omarchy/shell.json`: bar, dock and clock cities
@@ -83,8 +84,12 @@ for full screen and Option for rarely used ones; the list shows the keys you rea
   in a sandbox with package installation simulated, not yet on a fresh Arch Linux. Laptops and NVIDIA are untested.
 - Omarchy commands that manage a whole Omarchy system (updates, boot, drivers, hardware setup) are blocked on purpose.
 - Not included: voice dictation, AI agent tools, the scrolling layout and Omarchy's login and boot screens.
+- The screen locks before the computer sleeps, also from the lid or a power key. The system only waits a few seconds for that;
+  if the lock screen can't start in time, it sleeps unlocked. **Suspend** in the menu doesn't sleep at all in that case.
+- Brightness in the Display panel works on laptop screens; external monitors also need `ddcutil`. Displays can't be mirrored.
 - Online services: the weather in the bar comes from open-meteo.com and finds your rough location through geo.omarchy.org.
-  The speed test uses Cloudflare; the theme browser uses omarchy.org and GitHub.
+  The speed test uses Cloudflare; the theme browser uses omarchy.org and GitHub. Adding a web app whose site has no icon
+  of its own asks Google for one, which tells Google the site's name.
 
 ## Licence
 
