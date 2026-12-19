@@ -1,0 +1,92 @@
+# Sway/SwayFX in Omarchy's style. Your own changes belong in local.conf, read last.
+set $mod Mod4
+set $term kitty
+set $bin ~/.local/bin
+
+### Look
+default_border none
+default_floating_border none
+gaps inner 0
+gaps outer 0
+include gaps.conf
+font pango:JetBrainsMono Nerd Font 11
+floating_modifier $mod normal
+
+### Input
+input type:touchpad {
+    natural_scroll enabled
+    tap enabled
+}
+
+### Apps and windows
+bindsym $mod+Return exec $bin/om omarchy-launch-terminal
+bindsym $mod+Shift+Return exec $bin/om omarchy-launch-browser
+bindsym $mod+Shift+f exec $bin/om omarchy-launch-files
+bindsym --no-repeat $mod+q kill
+bindsym $mod+f fullscreen
+bindsym $mod+Mod1+t floating toggle
+bindsym $mod+j layout toggle split
+bindsym $mod+g layout toggle tabbed split
+bindsym $mod+Tab exec $bin/sway-switch
+bindsym $mod+grave exec $bin/sway-switch --same-app
+bindsym $mod+Shift+minus move scratchpad
+bindsym $mod+minus scratchpad show
+bindsym $mod+Shift+BackSpace exec $bin/om omarchy-hyprland-window-gaps-toggle
+bindsym $mod+Ctrl+BackSpace exec $bin/om omarchy-hyprland-window-transparency-toggle
+
+### Launcher, menus, clipboard, lock, screenshots, media keys
+include omarchy.conf
+bindsym --no-repeat $mod+Shift+b exec $bin/snippet-menu
+
+### Focus and move
+bindsym $mod+Mod1+Left focus left
+bindsym $mod+Mod1+Right focus right
+bindsym $mod+Mod1+Up focus up
+bindsym $mod+Mod1+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Down focus down
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Right move right
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Down move down
+
+### Workspaces (Super+Left/Right loops through 1-5)
+bindsym $mod+Left exec $bin/sway-workspaces prev
+bindsym $mod+Right exec $bin/sway-workspaces next
+bindsym $mod+1 workspace number 1
+bindsym $mod+Shift+1 move container to workspace number 1; workspace number 1
+bindsym $mod+2 workspace number 2
+bindsym $mod+Shift+2 move container to workspace number 2; workspace number 2
+bindsym $mod+3 workspace number 3
+bindsym $mod+Shift+3 move container to workspace number 3; workspace number 3
+bindsym $mod+4 workspace number 4
+bindsym $mod+Shift+4 move container to workspace number 4; workspace number 4
+bindsym $mod+5 workspace number 5
+bindsym $mod+Shift+5 move container to workspace number 5; workspace number 5
+bindsym $mod+6 workspace number 6
+bindsym $mod+Shift+6 move container to workspace number 6; workspace number 6
+bindsym $mod+7 workspace number 7
+bindsym $mod+Shift+7 move container to workspace number 7; workspace number 7
+bindsym $mod+8 workspace number 8
+bindsym $mod+Shift+8 move container to workspace number 8; workspace number 8
+bindsym $mod+9 workspace number 9
+bindsym $mod+Shift+9 move container to workspace number 9; workspace number 9
+bindsym $mod+0 workspace number 10
+bindsym $mod+Shift+0 move container to workspace number 10; workspace number 10
+
+### Session
+bindsym $mod+Shift+c reload
+
+include /etc/sway/config.d/*
+
+### Autostart
+exec $start_shell
+# Slight transparency, stronger on unfocused windows
+exec $bin/sway-opacity
+# Blur, rounded corners and animations, when SwayFX is installed
+exec_always $bin/sway-effects
+for_window [app_id="^org\.omarchy\.themes$"] floating enable, resize set 80 ppt 80 ppt, move position center
+for_window [app_id="^org\.omarchy\.screensaver$"] fullscreen enable
+for_window [app_id="^org\.omarchy\.terminal$"] floating enable, resize set 875 600, move position center
+
+include local.conf

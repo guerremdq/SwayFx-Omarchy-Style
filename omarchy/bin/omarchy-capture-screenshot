@@ -1,0 +1,14 @@
+#!/bin/sh
+# area (default) or full; opens in Swash or Satty to mark up, otherwise saves and copies
+name="screenshot-$(date +%Y-%m-%d_%H-%M-%S).png"; dir="$(xdg-user-dir PICTURES 2>/dev/null || echo "$HOME/Pictures")"
+finish() {
+  if command -v swash >/dev/null; then swash --stdin --name "$name"
+  elif command -v satty >/dev/null; then satty --filename - --output-filename "$dir/$name"
+  else mkdir -p "$dir"; tee "$dir/$name" | wl-copy -t image/png; omarchy-notification-send "Screenshot saved" "$dir/$name"; fi
+}
+if [ "$1" = full ]; then
+  grim -o "$(swaymsg -rt get_outputs | jq -r '.[]|select(.focused).name')" - | finish
+else
+  area=$(slurp) || exit 0
+  grim -g "$area" - | finish
+fi

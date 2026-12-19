@@ -1,0 +1,6 @@
+#!/bin/sh
+# All windows: opaque, transparent or glassy (glassy needs SwayFX). Without an argument, prints the choice.
+f=$HOME/.local/state/omarchy/settings/window-opacity
+[ -n "$1" ] || { cat "$f" 2>/dev/null || echo transparent; exit; }
+case $1 in opaque|transparent|glassy) ;; *) echo "use: opaque, transparent or glassy" >&2; exit 2;; esac
+mkdir -p "${f%/*}"; echo "$1" > "$f"; swaymsg -t send_tick sway-opacity >/dev/null

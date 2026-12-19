@@ -1,0 +1,66 @@
+# Desktop
+quickshell
+xdg-desktop-portal-wlr
+xdg-desktop-portal-gtk
+xdg-utils
+xdg-user-dirs
+polkit
+kitty
+ttf-jetbrains-mono-nerd
+noto-fonts
+noto-fonts-emoji
+qt6-multimedia
+qt6-svg
+qt6-5compat
+qt6-wayland
+# Sound, network, Bluetooth, power
+pipewire
+pipewire-pulse
+wireplumber
+libpulse
+playerctl
+networkmanager
+bluez
+bluez-utils
+upower
+power-profiles-daemon
+brightnessctl
+# Menus and scripts
+git
+base-devel
+curl
+jq
+fzf
+gum
+file
+python
+python-gobject
+socat
+libnotify
+wl-clipboard
+inotify-tools
+desktop-file-utils
+kbd
+# Pictures, recording, night light, text and QR capture
+grim
+slurp
+satty
+libvips
+librsvg
+imagemagick
+ffmpeg
+ffmpegthumbnailer
+wf-recorder
+libva-utils
+hyprpicker
+gammastep
+tesseract
+tesseract-data-eng
+zbar
+# Apps and theming
+nautilus
+sushi
+btop
+tmux
+adw-gtk-theme
+fwupd

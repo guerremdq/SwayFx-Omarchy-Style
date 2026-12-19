@@ -1,0 +1,2 @@
+#!/bin/sh
+exec setsid kitty --class "org.omarchy.${1##*/}" "$@"

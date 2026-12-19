@@ -1,0 +1,21 @@
+#!/bin/bash
+# Internet speed for the dials: one Mbps number per line, measured on the network card.
+# Uses Cloudflare's public speed test servers.
+case ${1:-} in down) c=rx ;; up) c=tx ;; *) echo "Usage: omarchy-network-speedtest [down|up]" >&2; exit 2 ;; esac
+dev=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
+[[ -n $dev ]] || { echo "No internet connection" >&2; exit 1; }
+f=/sys/class/net/$dev/statistics/${c}_bytes
+pids=(); trap 'kill "${pids[@]}" 2>/dev/null' EXIT; trap 'exit 143' TERM INT
+for _ in 1 2 3 4; do
+  if [[ $1 == down ]]; then curl -sf --max-time 9 -o /dev/null 'https://speed.cloudflare.com/__down?bytes=50000000&[1-40]' &
+  else curl -sf --max-time 9 -o /dev/null -X POST -H 'Content-Type: application/octet-stream' -H 'Expect:' -T <(head -c 4G /dev/zero) https://speed.cloudflare.com/__up & fi
+  pids+=($!)
+done
+sleep 1; first=$(<$f); t0=${EPOCHREALTIME/[.,]/}; before=$first; t1=$t0
+for _ in 1 2 3 4 5 6 7; do
+  kill -0 "${pids[@]}" 2>/dev/null || break
+  sleep 1; now=$(<$f); t=${EPOCHREALTIME/[.,]/}
+  echo $(( (now - before) * 8 / (t - t1) )); before=$now; t1=$t
+done
+(( t1 > t0 )) || { echo "The speed test server did not answer" >&2; exit 1; }
+echo $(( (before - first) * 8 / (t1 - t0) ))

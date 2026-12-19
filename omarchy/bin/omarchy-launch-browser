@@ -1,0 +1,3 @@
+#!/bin/bash
+# Open the default browser, with a link if given
+exec setsid gtk-launch "$(omarchy-cmd-default-browser)" "$@"

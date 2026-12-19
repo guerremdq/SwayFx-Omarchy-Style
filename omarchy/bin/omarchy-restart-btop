@@ -1,0 +1,6 @@
+#!/bin/sh
+# Put the theme's colours in place, then tell a running btop to reload
+src=$HOME/.local/state/omarchy/current/theme/btop.theme; dir=$HOME/.config/btop
+if [ -f "$src" ] && [ -d "$dir" ]; then mkdir -p "$dir/themes"; cp "$src" "$dir/themes/omarchy-sway.theme"; fi
+pkill -USR2 -x btop
+exit 0

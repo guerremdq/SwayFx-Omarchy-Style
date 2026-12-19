@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""prev | next: step through workspaces 1-5 in a loop."""
+import json, subprocess, sys
+LOOP = 5
+
+def msg(*a):
+    return subprocess.run(["swaymsg", *a], capture_output=True, text=True).stdout
+
+d = 1 if sys.argv[1] == "next" else -1
+cur = next(w["num"] for w in json.loads(msg("-rt", "get_workspaces")) if w["focused"])
+to = (cur - 1 + d) % LOOP + 1 if 1 <= cur <= LOOP else (1 if d > 0 else LOOP)
+msg(f"workspace number {to}")

@@ -1,0 +1,12 @@
+#!/bin/bash
+case $1 in
+  suspend|hibernate)
+    # lock before sleeping, so it wakes up locked
+    omarchy-system-lock
+    for _ in {1..30}; do [[ $(omarchy-shell lock status 2>/dev/null | jq -r .secure) == true ]] && break; sleep 0.1; done
+    exec systemctl "$1" ;;
+  logout) exec swaymsg exit ;;
+  reboot) exec systemctl reboot ;;
+  firmware) exec systemctl reboot --firmware-setup ;;
+  shutdown) exec systemctl poweroff ;;
+esac

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Window gaps on/off, kept for the next login. --status prints on or off.
+f=$HOME/.config/sway/gaps.conf
+now=off; grep -q '^gaps inner [1-9]' "$f" 2>/dev/null && now=on
+[ "$1" = --status ] && { echo $now; exit; }
+[ $now = on ] && n=0 || n=10
+printf '# Written by the gaps switch in the menu\ngaps inner %s\n' $n > "$f"
+swaymsg "gaps inner $n; gaps inner all set $n" >/dev/null

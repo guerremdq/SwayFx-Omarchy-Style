@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Make the menu from Omarchy's own, keeping only entries whose commands work here."""
+import json, os, re
+D = os.path.expanduser("~/.local/share/omarchy-sway/")
+t = open(D + "default/omarchy/omarchy-menu.upstream.jsonc").read()
+t = re.sub(r"^\s*//.*$", "", t, flags=re.M); t = re.sub(r",(\s*[}\]])", r"\1", t)
+src = json.loads(t)
+ok = lambda c: os.path.realpath(D + "bin/" + c) not in (D + "bin/_unavailable",) and os.path.exists(D + "bin/" + c)
+cmds = lambda s: set(re.findall(r"\bomarchy-[a-z0-9-]+", re.sub(r"omarchy\.[a-z0-9.-]+", "", s or "")))
+DROP = ("install", "remove", "update", "learn", "setup.", "system.snapshots", "system.tiny", "system.about",
+        "trigger.tests", "trigger.transcode", "trigger.capture.screenrecord.webcam")
+out = {}
+for k, v in src.items():
+    if k.startswith(DROP) or not all(ok(c) for c in cmds(v.get("action"))): continue
+    if any(not ok(c) for c in cmds(v.get("when"))): continue
+    v = {a: b for a, b in v.items() if a not in ("alt", "ctrl")}; out[k] = v
+term = lambda c: "omarchy-launch-floating-terminal-with-presentation " + json.dumps(c)
+edit = lambda f: f"omarchy-launch-editor {f}"
+ICON = {k: src[v]["icon"] for k, v in {"setup": "setup", "update": "update", "trigger.capture.screenshot": "trigger.capture.screenshot",
+    "setup.config": "setup.config", "learn.keybindings": "learn.keybindings", "learn.omarchy": "learn.omarchy"}.items() if v in src}
+ICON.update({"setup.wifi": "\uf1eb", "setup.audio": "\uf028"})
+def add(k, icon, label, action=None, **kw):
+    icon = ICON.get(k) or icon or "\uf15c"
+    out[k] = dict(icon=icon, label=label, **({"action": action} if action else {}), **kw)
+panel = lambda p: f"omarchy-shell shell toggle omarchy.{p}"
+add("trigger.capture.screenshot", "", "Screenshot area", "omarchy-capture-screenshot")
+add("trigger.capture.screen", "󰍹", "Screenshot screen", "sleep 0.3; omarchy-capture-screenshot full")
+add("setup", "", "Setup")
+add("setup.wifi", "", "Wi-Fi", panel("network")); add("setup.bluetooth", "󰂯", "Bluetooth", panel("bluetooth"))
+add("setup.audio", "", "Audio", panel("audio")); add("setup.monitor", "󰍹", "Display", panel("monitor"))
+add("setup.config", "", "Config")
+for k, l, f in (("sway", "Sway", "~/.config/sway/config"), ("local", "Sway, this computer", "~/.config/sway/local.conf"),
+                ("shell", "Bar and dock", "~/.config/omarchy/shell.json"), ("menu", "Menu additions", "~/.config/omarchy/extensions/omarchy-menu.jsonc"),
+                ("kitty", "Kitty", "~/.config/kitty/kitty.conf")): add("setup.config." + k, "", l, edit(f))
+out["trigger.share.receive"] = {"icon": src["trigger.share.receive"]["icon"], "label": "Receive", "action": "setsid localsend"}
+out["system.suspend"] = {"icon": src["system.suspend"]["icon"], "label": "Suspend", "action": "omarchy-system suspend"}
+add("setup.default", src["setup.default"]["icon"], "Defaults")
+def choices(kind, label, options):
+    add(f"setup.default.{kind}", src[f"setup.default.{kind}"]["icon"], label, title=f"Default {label}")
+    for name, text, cmd in options:
+        icon = src.get(f"setup.default.{kind}.{name}", {}).get("icon") or src[f"setup.default.{kind}"]["icon"]
+        add(f"setup.default.{kind}.{name}", icon, text, f"omarchy-default-{kind} {cmd if kind == 'editor' else name}",
+            when=f"command -v {cmd} >/dev/null", checked=f'[[ "$(omarchy-default-{kind})" == "{cmd if kind == 'editor' else name}" ]]')
+choices("browser", "Browser", [("brave", "Brave", "brave"), ("chrome", "Chrome", "google-chrome-stable"), ("chromium", "Chromium", "chromium"),
+    ("firefox", "Firefox", "firefox"), ("edge", "Edge", "microsoft-edge-stable"), ("zen", "Zen", "zen-browser"), ("vivaldi", "Vivaldi", "vivaldi-stable")])
+choices("terminal", "Terminal", [("kitty", "Kitty", "kitty"), ("foot", "Foot", "foot"), ("alacritty", "Alacritty", "alacritty"), ("ghostty", "Ghostty", "ghostty")])
+choices("editor", "Editor", [("neovim", "Neovim", "nvim"), ("vscode", "VS Code", "code"), ("vim", "Vim", "vim"), ("micro", "Micro", "micro"),
+    ("gnome", "Text Editor", "gnome-text-editor"), ("zed", "Zed", "zeditor"), ("helix", "Helix", "helix")])
+add("install", "󰉉", "Install"); add("install.package", "󰣇", "Package", term("pkg-menu install")); add("install.aur", "󰣇", "AUR", term("pkg-menu aur"))
+add("install.webapp", src["install.webapp"]["icon"], "Web App", term("omarchy-webapp-install"))
+add("install.theme", "󰸌", "Theme", "setsid kitty --class org.omarchy.themes --title Themes omarchy-theme-browse")
+add("install.theme-link", "󰌹", "Theme from link", term("omarchy-theme-install"))
+add("remove", "󰭌", "Remove"); add("remove.package", "󰣇", "Package", term("pkg-menu remove"))
+add("remove.webapp", src["install.webapp"]["icon"], "Web App", "omarchy-webapp-remove"); add("remove.theme", "󰸌", "Theme", "omarchy-theme-remove"); add("update", "", "Update"); add("update.system", "󰣇", "System", term("sudo pacman -Syu")); add("update.aur", "󰣇", "System and AUR", term("yay -Syu"))
+add("update.themes", "󰸌", "Themes", term("omarchy-theme-update"))
+add("learn", "󰧑", "Learn")
+add("learn.keybindings", "", "Keybindings", "omarchy-shell shell summon omarchy.menu '{\"mode\":\"keybindings\"}'")
+add("learn.sway", "󰖟", "Sway", "omarchy-launch-browser https://github.com/swaywm/sway/wiki"); add("learn.arch", "󰣇", "Arch Wiki", "omarchy-launch-browser https://wiki.archlinux.org")
+add("learn.omarchy", "", "Omarchy", "omarchy-launch-browser https://omarchy.org")
+add("snippets", "󰅍", "Snippets", "~/.local/bin/snippet-menu")
+# Windows, snapshots, network, time, hardware
+def take(k, action=None, when=None, **kw):
+    v = {a: b for a, b in src[k].items() if a not in ("when", "alt", "ctrl")}
+    if action: v["action"] = action
+    if when: v["when"] = when
+    v.update(kw); out[k] = v
+job = lambda n: term("desktop-system " + n)
+GAPS = "omarchy-hyprland-window-gaps-toggle"
+take("appearance.windows")
+take("appearance.windows.gaps-on", GAPS, f"[[ $({GAPS} --status) == off ]]")
+take("appearance.windows.gaps-off", GAPS, f"[[ $({GAPS} --status) == on ]]")
+take("appearance.windows.transparency");
+for k in ("opaque", "transparent"): take("appearance.windows.transparency." + k)
+take("system.snapshots"); out["system.snapshots"].pop("provider", None)
+add("system.snapshots.create", "󰐕", "Create Snapshot", job("snapshot-create"))
+add("system.snapshots.list", "󰋚", "List Snapshots", job("snapshot-list"))
+add("system.snapshots.manage", "󰋊", "Manage Snapshots", "setsid btrfs-assistant", when="command -v btrfs-assistant >/dev/null")
+take("system.snapshots.restore", job("snapshot-restore"), "grep -q '[.]snapshots/[0-9]*/snapshot' /proc/cmdline")
+for k in ("trigger.tests", "trigger.tests.network-speedtest", "trigger.tests.disk-speedtest"): take(k)
+take("trigger.transcode", when="command -v magick >/dev/null", label="Convert Picture or Video")
+for k in ("setup.network", "setup.network.dns", "setup.network.dns.dhcp", "setup.network.dns.cloudflare", "setup.network.dns.google", "setup.network.dns.custom"): take(k)
+take("setup.git")
+add("setup.region", src["setup.region"]["icon"], "Region")
+add("setup.region.language", "󰗊", "Language", job("language")); add("setup.region.timezone", "󰥔", "Timezone", "desktop-system timezone")
+take("update.firmware", job("firmware")); take("update.time", job("time"), label="Sync Clock")
+take("update.hardware", label="Restart Hardware")
+for k in ("audio", "wifi", "bluetooth"): take("update.hardware." + k)
+# These need SwayFX; on plain Sway they stay hidden
+FX = "~/.local/bin/sway-effects"
+take("appearance.windows.transparency.glassy", when=FX + " available")
+take("appearance.windows.corners", when=FX + " available")
+for k in ("rounded", "sharp"): take("appearance.windows.corners." + k, f"{FX} corners {k}", checked=f"[[ $({FX} corners) == {k} ]]")
+for k, icon, name in (("animations", "󰐊", "Animations"), ("blur", "󰂵", "Blur")):
+    for now, to in (("off", "on"), ("on", "off")):
+        add(f"appearance.windows.{k}-{to}", icon, f"{name} {to.capitalize()}", f"{FX} {k} {to}", when=f"{FX} available && [[ $({FX} {k}) == {now} ]]")
+# submenus that ended up empty go too
+while True:
+    dead = [k for k, v in out.items() if not any(a in v for a in ("action", "target", "provider")) and not any(o.startswith(k + ".") for o in out)]
+    if not dead: break
+    for k in dead: del out[k]
+order = ["apps", "appearance", "trigger", "snippets", "setup", "install", "remove", "update", "learn", "system"]
+out = dict(sorted(out.items(), key=lambda kv: order.index(kv[0].split(".")[0]) if kv[0].split(".")[0] in order else 99))
+json.dump(out, open(D + "default/omarchy/omarchy-menu.jsonc", "w"), ensure_ascii=False, indent=1)
+print("\n".join(f"{k:45} {v.get('action', v.get('provider', ''))}"[:150] for k, v in out.items()))

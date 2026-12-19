@@ -1,0 +1,37 @@
+#!/bin/bash
+# Install and apply a theme: omarchy-theme-install [git link | github-user/repo]
+# Unlike Omarchy's original, never replaces an existing theme folder.
+url=$1
+if [[ -z $url ]]; then
+  clip=$(timeout 1 wl-paste -n 2>/dev/null | head -n1)
+  [[ $clip =~ ^https://(github|gitlab)\.com/[^/[:space:]]+/[^/[:space:]]+$ || $clip =~ ^https://codeberg\.org/[^/[:space:]]+/[^/[:space:]]+$ ]] || clip=
+  echo "Theme link, e.g. https://github.com/someone/omarchy-nice-theme"
+  read -erp "> " -i "$clip" url
+fi
+url=${url%/}
+[[ -n $url ]] || exit 1
+[[ $url =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$ ]] && url="https://github.com/$url"
+omarchy-git-url-check "$url" || exit 1
+themes=$HOME/.config/omarchy/themes
+path=$url; [[ $path != *"://"* && $path == *:* && ${path%%:*} != */* ]] && path=${path#*:}
+name=$(basename -- "$path" .git | sed -E 's/^omarchy-//; s/-theme$//' | tr '[:upper:]' '[:lower:]')
+if ! (LC_ALL=C; [[ $name =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]); then echo "That link doesn't give a usable theme name."; exit 1; fi
+norm() { local u=${1%/}; u=${u%.git}; echo "${u,,}"; }
+dest=$themes/$name
+if [[ -e $dest ]]; then
+  if [[ $(norm "$(git -C "$dest" remote get-url origin 2>/dev/null)") != "$(norm "$url")" ]]; then
+    echo "You already have a different theme called '$name'. Remove it first (menu: Remove > Theme)."; exit 1
+  fi
+  echo "'$name' is already installed, applying it."
+else
+  mkdir -p "$themes"
+  tmp=$(mktemp -d "$themes/.new.XXXXXX") || exit 1
+  trap 'rm -rf "$tmp"' EXIT
+  echo "Downloading $name..."
+  GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 -- "$url" "$tmp/t" || { echo "Download failed."; exit 1; }
+  if [[ ! -f $tmp/t/colors.toml && ! -f $tmp/t/alacritty.toml ]]; then
+    echo "No theme colours found in that repository, so it was not installed."; exit 1
+  fi
+  mv -T "$tmp/t" "$dest" || exit 1
+fi
+omarchy-theme-set "$name" && echo "Now using $name."

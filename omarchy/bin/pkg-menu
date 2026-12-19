@@ -1,0 +1,7 @@
+#!/bin/bash
+# pick packages with a search list: install | aur | remove
+case $1 in
+  install) p=$(pacman -Slq | fzf --multi --preview 'pacman -Si {}' --prompt 'Install> ') && sudo pacman -S $p ;;
+  aur) read -rp 'Search the AUR for: ' q && [[ -n $q ]] && yay "$q" ;;
+  remove) p=$(pacman -Qqe | fzf --multi --preview 'pacman -Qi {}' --prompt 'Remove> ') && sudo pacman -Rns $p ;;
+esac

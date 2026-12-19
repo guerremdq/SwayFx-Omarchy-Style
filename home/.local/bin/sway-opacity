@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Omarchy's window opacity: (focused, unfocused). Media apps stay opaque."""
+import json, os, re, subprocess
+MODE = os.path.expanduser("~/.local/state/omarchy/settings/window-opacity")
+DEFAULT, BROWSER, OPAQUE = (0.97, 0.9), (1, 0.97), (1, 1)
+GLASSY = (0.85, 0.75)
+RULES = [
+    (r"screensaver|youtube\.com|zoom|vlc|mpv|kdenlive|obs|pinta|imv", OPAQUE),
+    (r"brave|chrom|firefox|zen|librewolf|vivaldi|edge", BROWSER),
+]
+
+def msg(*a):
+    return subprocess.run(["swaymsg", *a], capture_output=True, text=True).stdout
+
+def windows(n):
+    if n.get("pid") and not n["nodes"] and n["type"] in ("con", "floating_con"):
+        yield n
+    for c in n["nodes"] + n["floating_nodes"]:
+        yield from windows(c)
+
+def mode():
+    try: return open(MODE).read().strip()
+    except OSError: return "transparent"
+
+def apply():
+    cmds, look = [], mode()
+    for w in windows(json.loads(msg("-rt", "get_tree"))):
+        app = w.get("app_id") or (w.get("window_properties") or {}).get("class") or ""
+        pair = next((o for rx, o in RULES if re.search(rx, app, re.I)), DEFAULT)
+        if look == "glassy" and pair == DEFAULT: pair = GLASSY
+        if look == "opaque" or f"_solid_{w['id']}" in w.get("marks", []): pair = OPAQUE
+        cmds.append(f"[con_id={w['id']}] opacity set {pair[0] if w['focused'] else pair[1]}")
+    if cmds:
+        msg("; ".join(cmds))
+
+p = subprocess.Popen(["swaymsg", "-mrt", "subscribe", '["window","workspace","tick"]'], stdout=subprocess.PIPE, text=True)
+apply()
+for line in p.stdout:
+    e = json.loads(line)
+    if e.get("change") in ("new", "focus", "close", "mark") or e.get("payload") == "sway-opacity":
+        apply()

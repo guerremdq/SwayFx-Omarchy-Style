@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$OMARCHY_PATH/upstream-bin/omarchy-theme-set" "$@" </dev/null

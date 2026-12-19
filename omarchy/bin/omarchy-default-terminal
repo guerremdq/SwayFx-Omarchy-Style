@@ -1,0 +1,14 @@
+#!/bin/bash
+# Show or set the terminal that Cmd+Return opens: omarchy-default-terminal [kitty|foot|alacritty|ghostty]
+list=${XDG_CONFIG_HOME:-$HOME/.config}/xdg-terminals.list
+ids="kitty kitty.desktop Kitty
+foot foot.desktop Foot
+alacritty Alacritty.desktop Alacritty
+ghostty com.mitchellh.ghostty.desktop Ghostty"
+if [[ -z ${1:-} ]]; then
+  now=$(command grep -vE '^\s*(#|$)' "$list" 2>/dev/null | head -1)
+  t=$(awk -v d="$now" '$2==d{print $1}' <<< "$ids"); command -v "${t:-kitty}" >/dev/null && echo "${t:-kitty}" || echo kitty; exit
+fi
+read -r bin id name < <(awk -v n="$1" '$1==n' <<< "$ids")
+[[ -n ${bin:-} ]] && command -v "$bin" >/dev/null || { omarchy-notification-send -u critical "$1 is not installed"; exit 1; }
+echo "$id" > "$list"; omarchy-notification-send "Default terminal: $name"

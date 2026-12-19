@@ -1,0 +1,7 @@
+#!/bin/bash
+# kitty stands in for Omarchy's terminal launcher
+args=()
+while (( $# )); do case $1 in
+  --app-id=*) args+=(--class "${1#*=}") ;; --title=*) args+=(--title "${1#*=}") ;;
+  -e|--) shift; break ;; *) break ;; esac; shift; done
+exec kitty "${args[@]}" "$@"

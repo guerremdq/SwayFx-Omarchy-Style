@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""hyprctl look-alike for Sway, so Omarchy's shell can run here.
+
+  hyprctl [-j] monitors|workspaces|clients|activewindow|activeworkspace|devices|cursorpos|getoption X
+  hyprctl dispatch '<lua expression>'
+  hyprctl bridge      stream of JSON state + events, read by shell/SwayCompat/Hyprland.qml
+"""
+import json, os, re, select, subprocess, sys, time
+
+def sway(*a):
+    r = subprocess.run(["swaymsg", "-r", *a], capture_output=True, text=True)
+    try: return json.loads(r.stdout)
+    except ValueError: return None
+
+def leaves(n, ws=None, out=None, floating=False):
+    if n["type"] == "workspace": ws = n
+    if n.get("pid") and n["type"] in ("con", "floating_con") and not n["nodes"]:
+        out.append((n, ws, floating or n["type"] == "floating_con"))
+    for c in n["nodes"]: leaves(c, ws, out, floating)
+    for c in n["floating_nodes"]: leaves(c, ws, out, True)
+    return out
+
+history = []   # focus order, most recent first (bridge only)
+
+def state():
+    tree = sway("-t", "get_tree") or {"type": "root", "nodes": [], "floating_nodes": []}
+    outs, wss = sway("-t", "get_outputs") or [], sway("-t", "get_workspaces") or []
+    wins = leaves(tree, None, [])
+    clients, full = [], set()
+    for n, ws, fl in wins:
+        name = (ws or {}).get("name", ""); num = (ws or {}).get("num", -1)
+        hidden = name == "__i3_scratch"
+        if n["focused"]:
+            if n["id"] in history: history.remove(n["id"])
+            history.insert(0, n["id"])
+        fs = 2 if n.get("fullscreen_mode") else 0
+        if fs: full.add(name)
+        r = n["rect"]; wp = n.get("window_properties") or {}
+        cls = n.get("app_id") or wp.get("class") or ""
+        clients.append(dict(address=hex(n["id"]), title=n.get("name") or "", initialTitle=n.get("name") or "",
+            **{"class": cls, "initialClass": cls}, pid=n["pid"], at=[r["x"], r["y"]], size=[r["width"], r["height"]],
+            floating=fl, fullscreen=fs, mapped=True, hidden=hidden, xwayland=n.get("shell") == "xwayland",
+            urgent=n.get("urgent", False), focused=n["focused"],
+            workspace=dict(id=-98 if hidden else num, name="special:minimized" if hidden else name),
+            output=(ws or {}).get("output") or "", tags=[], grouped=[]))
+    order = {i: k for k, i in enumerate(history)}
+    for c in clients: c["focusHistoryID"] = order.get(int(c["address"], 16), 9000)
+    workspaces = [dict(id=w["num"], name=w["name"], monitor=w["output"], hasfullscreen=w["name"] in full,
+        windows=sum(c["workspace"]["name"] == w["name"] for c in clients), focused=w["focused"], visible=w["visible"],
+        urgent=w["urgent"], tiledLayout="dwindle") for w in wss]
+    monitors = []
+    for i, o in enumerate(outs):
+        m = o.get("current_mode") or {}; r = o["rect"]
+        cur = next((w for w in workspaces if w["monitor"] == o["name"] and w["visible"]), None)
+        bar = next((w["rect"] for w in wss if w["output"] == o["name"] and w["visible"]), r)
+        monitors.append(dict(id=i, name=o["name"], description=f'{o["make"]} {o["model"]} {o["serial"]}', make=o["make"],
+            model=o["model"], serial=o["serial"], width=m.get("width", r["width"]), height=m.get("height", r["height"]),
+            refreshRate=m.get("refresh", 0) / 1000, x=r["x"], y=r["y"], scale=o.get("scale") or 1.0,
+            transform={"normal": 0, "90": 1, "180": 2, "270": 3}.get(o.get("transform"), 0), focused=o.get("focused", False),
+            dpmsStatus=o.get("power", True), disabled=not o.get("active", True), mirrorOf="none", vrr=False,
+            availableModes=[f'{x["width"]}x{x["height"]}@{x["refresh"]/1000:.2f}Hz' for x in o.get("modes", [])],
+            reserved=[bar["x"] - r["x"], bar["y"] - r["y"], r["x"] + r["width"] - bar["x"] - bar["width"],
+                      r["y"] + r["height"] - bar["y"] - bar["height"]],
+            activeWorkspace=dict(id=cur["id"], name=cur["name"]) if cur else dict(id=-1, name=""),
+            specialWorkspace=dict(id=0, name="")))
+    return dict(monitors=monitors, workspaces=workspaces, clients=clients)
+
+def con(expr):
+    m = re.search(r"address:(0x[0-9a-fA-F]+)", expr)
+    return f"[con_id={int(m.group(1), 16)}]" if m else ""
+
+def dispatch(expr):
+    """Translate the handful of Lua dispatches the shell and its helpers use."""
+    arg = lambda k: (re.search(k + r'\s*=\s*"?([^",}\s]+)', expr) or [None, None])[1]
+    cmd = None
+    m = re.match(r"\s*o\.workspaces\.focus\((\d+)", expr)
+    if m: cmd = f"workspace number {m[1]}"
+    elif "window.set_prop" in expr or "alter_zorder" in expr: return 0      # animation only
+    elif "window.close" in expr and con(expr): cmd = con(expr) + " kill"
+    elif "window.move" in expr:
+        ws = arg("workspace")
+        if ws and ws.startswith("special"): cmd = con(expr) + " move scratchpad"
+        elif ws: cmd = f"{con(expr)} move container to workspace number {ws}"
+    elif "dsp.focus" in expr or expr.startswith("focuswindow"):
+        if con(expr): cmd = con(expr) + " focus"
+        elif arg("monitor"): cmd = f'focus output "{arg("monitor")}"'
+        elif arg("workspace"): cmd = f'workspace number {arg("workspace")}'
+    elif "dsp.dpms" in expr: cmd = "output * power " + ("off" if "disable" in expr else "on")
+    if not cmd:
+        print("sway bridge: not supported: " + expr.strip()[:120], file=sys.stderr); return 1
+    r = sway(cmd.strip()) or [{}]
+    ok = all(x.get("success") for x in r)
+    print("ok" if ok else "error: " + str(r)); return 0 if ok else 1
+
+def bridge():
+    p = subprocess.Popen(["swaymsg", "-mrt", "subscribe", '["window","workspace","output","input","shutdown"]'],
+                         stdout=subprocess.PIPE, bufsize=0)
+    buf = b""
+    def emit(events): print(json.dumps(dict(events=events, **state()), separators=(",", ":")), flush=True)
+    emit([])
+    while True:
+        chunk = p.stdout.read(65536)
+        if not chunk: return
+        buf += chunk
+        while select.select([p.stdout], [], [], 0.015)[0]:      # fold a burst into one update
+            more = p.stdout.read(65536)
+            if not more: break
+            buf += more
+        lines = buf.split(b"\n"); buf = lines.pop(); ev = []
+        for l in lines:
+            if not l.strip(): continue
+            e = json.loads(l); c = e.get("change"); k = e.get("container"); a = hex(k["id"])[2:] if k else ""
+            if k:
+                if c == "focus": ev.append(["activewindowv2", a])
+                elif c == "new": ev.append(["openwindow", f'{a},,{k.get("app_id") or ""},{k.get("name") or ""}'])
+                elif c == "close": ev.append(["closewindow", a])
+                elif c == "move": ev.append(["movewindowv2", a])
+                elif c == "fullscreen_mode": ev.append(["fullscreen", str(k.get("fullscreen_mode", 0))])
+                elif c == "floating": ev.append(["changefloatingmode", a])
+                elif c == "urgent" and k.get("urgent"): ev.append(["urgent", a])
+            elif "input" in e:
+                if c == "xkb_layout": ev.append(["activelayout", e["input"].get("xkb_active_layout_name") or ""])
+            elif c == "focus" and e.get("current"): ev.append(["workspacev2", f'{e["current"]["num"]},{e["current"]["name"]}'])
+            elif c == "move" and "current" in e: ev.append(["moveworkspacev2", ""])
+            elif c == "reload": ev.append(["configreloaded", ""])
+            elif c == "unspecified": ev.append(["monitoraddedv2", ""])
+        emit(ev)
+
+OPTIONS = {"decoration:rounding": dict(int=0), "general:gaps_out": dict(css="0 0 0 0"), "animations:enabled": dict(bool=True)}
+def option(name):
+    if name in ("input:kb_layout", "input:kb_variant"):
+        return dict(option=name, str="us" if name.endswith("layout") else "altgr-intl", set=True)
+    return dict(option=name, **OPTIONS.get(name, {"int": 0}), set=True)
+
+def query(words):
+    k = words[0]; s = state() if k not in ("getoption", "devices", "cursorpos") else None
+    if k == "getoption": return option(words[1])
+    if k == "devices":
+        ks = [i for i in sway("-t", "get_inputs") or [] if i["type"] == "keyboard"]
+        return dict(mice=[], keyboards=[dict(address="0x0", name=i["identifier"], layout=",".join(["us"] * len(i.get("xkb_layout_names", []))),
+            variant="altgr-intl", active_keymap=i.get("xkb_active_layout_name") or "", active_layout_index=i.get("xkb_active_layout_index", 0), main=n == 0)
+            for n, i in enumerate(ks)])
+    if k == "cursorpos": return dict(x=0, y=0)
+    if k in ("monitors", "workspaces", "clients"): return s[k]
+    if k == "activewindow": return next((c for c in s["clients"] if c["focused"]), {})
+    if k == "activeworkspace": return next((w for w in s["workspaces"] if w["focused"]), {})
+    return None
+
+def nightlight(args):
+    """hyprsunset only works on Hyprland, so gammastep does the tinting here."""
+    import signal
+    state = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "omarchy-nightlight")
+    try: pid, temp = map(int, open(state).read().split())
+    except (OSError, ValueError): pid, temp = 0, 6500
+    try: alive = pid > 0 and "gammastep" in open(f"/proc/{pid}/comm").read()
+    except OSError: alive = False
+    if args[:1] == ["temperature"] and len(args) == 1: print(temp if alive else 6500); return 0
+    if args[:1] == ["identity"]: new = 6500
+    elif args[:1] == ["temperature"] and args[1].isdigit(): new = int(args[1])
+    else: return 1
+    if alive and new == temp: return 0
+    if alive:
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(20):
+            if not os.path.exists(f"/proc/{pid}"): break
+            time.sleep(0.05)
+    if new >= 6000:
+        try: os.remove(state)
+        except OSError: pass
+        return 0
+    p = subprocess.Popen(["gammastep", "-m", "wayland", "-P", "-r", "-O", str(new)], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    open(state, "w").write(f"{p.pid} {new}")
+    return 0
+
+def main():
+    a = sys.argv[1:]
+    js = "-j" in a; batch = "--batch" in a
+    a = [x for x in a if x not in ("-j", "--batch", "-q", "--")]
+    if not a: return 1
+    if batch:
+        for part in a[0].split(";"):
+            w = part.strip().removeprefix("j/").split()
+            if w: print(json.dumps(query(w)) + "\n\n")
+        return 0
+    if a[0] == "hyprsunset": return nightlight(a[1:])
+    if a[0] == "bridge": return bridge()
+    if a[0] == "dispatch": return dispatch(" ".join(a[1:]))
+    if a[0] == "reload": return 0
+    r = query(a)
+    if r is None: print("sway bridge: not supported: " + " ".join(a)[:120], file=sys.stderr); return 1
+    print(json.dumps(r, indent=2)); return 0
+
+try: sys.exit(main())
+except (BrokenPipeError, KeyboardInterrupt): pass

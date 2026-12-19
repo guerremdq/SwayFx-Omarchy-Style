@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+# Lists the Sway shortcuts for Omarchy's keybinding viewer, as they are pressed on this keyboard.
+import os, re, subprocess, sys
+if sys.argv[1:2] == ["--dispatch"]:
+    sys.exit(subprocess.run(["swaymsg", "--", sys.argv[3]]).returncode)
+H = os.path.expanduser("~/.config/")
+NAMES = [(r"launch-terminal", "Terminal"), (r"launch-browser", "Browser"), (r"launch-files", "Files"), (r"^kill$", "Close window"),
+ (r"^fullscreen", "Full screen"), (r"^floating toggle", "Float or tile window"), (r"toggle split$", "Turn the split"), (r"toggle tabbed", "Group windows in tabs"),
+ (r"sway-switch --same", "Next window of this app"), (r"sway-switch", "Next window"), (r"^move scratchpad", "Hide window"), (r"^scratchpad show", "Show hidden window"),
+ (r"snippet-menu", "Snippets"), (r"gaps-toggle", "Window gaps on/off"), (r"transparency-toggle", "Make window solid"), (r"workspaces prev", "Previous workspace"),
+ (r"workspaces next", "Next workspace"), (r"^reload", "Reload Sway"), (r'"menu":"apps"', "Apps"), (r'"menu":"root"', "Omarchy menu"), (r'"menu":"system"', "System menu"),
+ (r'"menu":"trigger.capture"', "Capture menu"), (r'"menu":"trigger.toggle"', "Toggle menu"), (r'"menu":"trigger.share"', "Share menu"), (r'"themes"', "Themes"),
+ (r'"backgrounds"', "Backgrounds"), (r"keybindings", "Shortcuts"), (r"menu-emoji", "Emojis"), (r"screenrecording", "Record the screen / stop"), (r"capture-text", "Copy text from the screen"),
+ (r"capture-color", "Pick a colour"), (r"screenshot full", "Screenshot of the screen"), (r"screenshot", "Screenshot of an area"), (r"reminder -i", "Set a reminder"),
+ (r"reminder show", "Show reminders"), (r"reminder clear", "Clear reminders"), (r"omarchy\.audio", "Audio"), (r"omarchy\.bluetooth", "Bluetooth"), (r"omarchy\.network", "Network"),
+ (r"omarchy\.monitor", "Display"), (r"omarchy\.power", "Power"), (r"omarchy\.clock", "Calendar"), (r"omarchy\.elsewhen", "World clock"), (r"omarchy\.clipboard", "Clipboard history"),
+ (r"toggle-idle", "Automatic lock on/off"), (r"toggle-bar", "Show or hide the bar"), (r"dismissAll", "Dismiss all notifications"), (r"dismissOne", "Dismiss last notification"),
+ (r"notifications keyboard", "Use notifications with the keyboard"), (r"showHistory", "Notification history"), (r"toggleDnd", "Silence notifications"), (r"system-lock", "Lock")]
+SAME = {"return": "enter", "escape": "esc", "grave": "`", "comma": ",", "period": ".", "equal": "=", "print": "sysrq"}
+MODS = {"$mod": "M", "Mod4": "M", "Mod1": "A", "Ctrl": "C", "Shift": "S"}
+LAYER = {"cmd": "Cmd", "opt": "Option", "control": "Ctrl", "shift": "Shift"}
+ORDER = ["Cmd", "Ctrl", "Option", "Shift"]
+KEYD = H + "keyd/default.conf"
+MAC = os.path.exists(KEYD) and "omarchy-sway" in open(KEYD).read()   # installed with --mac-keys
+pressed, layer = {}, ""                       # what keyd sends -> what is pressed
+for line in (open(KEYD) if MAC else ()):
+    line = line.strip()
+    if m := re.match(r"\[([\w+]+)(?::\w+)?\]$", line): layer = m[1]; continue
+    m = re.match(r"(\S+) = ((?:[MACS]-)*)(\S+)$", line)
+    if not m or not set(layer.split("+")) <= set(LAYER): continue
+    mods = sorted((LAYER[l] for l in layer.split("+")), key=ORDER.index)
+    pressed.setdefault((frozenset(m[2].replace("-", "")), m[3].lower()), (mods, m[1]))
+def lines(path):
+    for line in open(path):
+        if re.match(r"include [\w.-]+$", line.strip()): yield from lines(os.path.join(os.path.dirname(path), line.split()[1]))
+        else: yield line.strip()
+vars = {}
+for line in lines(H + "sway/config"):
+    if m := re.match(r"set (\$\S+) (.*)", line): vars[m[1]] = m[2]; continue
+    m = re.match(r"bindsym (?:--\S+ )*(\S+) (.*)", line)
+    if not m or m[1].startswith("XF86"): continue
+    act = m[2]
+    for k in sorted(vars, key=len, reverse=True): act = act.replace(k, vars[k])
+    *mods, key = m[1].split("+")
+    sent = (frozenset(MODS[x] for x in mods), SAME.get(key.lower(), key.lower()))
+    if sent in pressed: pmods, pkey = pressed[sent]
+    else: pmods, pkey = sorted(({"M": "Option" if MAC else "Super", "A": "Right Alt" if MAC else "Alt", "C": "Ctrl", "S": "Shift"}[x] for x in sent[0]), key=lambda x: (["Super"] + ORDER + ["Alt", "Right Alt"]).index(x)), key
+    if (n := re.match(r"workspace number (\d+)", act)): name = f"Workspace {n[1]}"
+    elif (n := re.match(r"move container to workspace number (\d+)", act)): name = f"Move window to workspace {n[1]}"
+    elif (n := re.match(r"(focus|move) (left|right|up|down)$", act)): name = f"{n[1].capitalize()} {'window ' if n[1] == 'move' else ''}{n[2]}"
+    else: name = next((b for a, b in NAMES if re.search(a, act)), act)
+    print(f"{' + '.join(pmods + [pkey if len(pkey) < 2 and not pkey.isalpha() else pkey.capitalize()]):<28} → {name}\tsway\t{act}")

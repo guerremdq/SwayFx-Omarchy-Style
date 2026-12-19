@@ -1,0 +1,2 @@
+#!/bin/sh
+exec swaymsg layout toggle tabbed split

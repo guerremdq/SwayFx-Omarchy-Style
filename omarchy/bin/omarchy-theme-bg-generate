@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Draw a theme background from its colors and the Omarchy mark
+# omarchy:args=<theme-dir>
+# omarchy:hidden=true
+
+# A theme with no backgrounds of its own, because omarchy-themes-backgrounds
+# isn't installed or the theme ships none, still gets one: the Omarchy mark in
+# the theme's accent, centered on its background color, as backgrounds/omarchy.png.
+
+theme=${1:?Usage: omarchy-theme-bg-generate <theme-dir>}
+
+background=$(omarchy-theme-color --file "$theme/colors.toml" background 2>/dev/null)
+accent=$(omarchy-theme-color --file "$theme/colors.toml" accent 2>/dev/null)
+if [[ -z $background || -z $accent ]]; then
+  echo "omarchy-theme-bg-generate: $theme/colors.toml names no background and accent" >&2
+  exit 1
+fi
+
+mkdir -p "$theme/backgrounds"
+# ffmpeg instead of ImageMagick, which isn't installed here
+ffmpeg -v error -y -f lavfi -i "color=c=0x${background#\#}:s=3840x2160" -frames:v 1 \
+  -vf "drawtext=fontfile=$HOME/.local/share/fonts/omarchy/omarchy.ttf:text=$(printf '\xee\xa4\x80'):fontsize=432:fontcolor=0x${accent#\#}:x=(w-tw)/2:y=(h-th)/2" \
+  "$theme/backgrounds/omarchy-${background#\#}-${accent#\#}.png" </dev/null  # a name per theme, or the shell keeps showing the old picture

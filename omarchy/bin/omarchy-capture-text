@@ -1,0 +1,5 @@
+#!/bin/sh
+# Text recognition in every installed language (packages tesseract-data-*)
+langs=$(tesseract --list-langs 2>/dev/null | grep -vxE 'osd|equ|List of.*' | paste -sd+)
+export OMARCHY_OCR_LANGS="${OMARCHY_OCR_LANGS:-${langs:-eng}}"
+exec "$OMARCHY_PATH/upstream-bin/omarchy-capture-text"

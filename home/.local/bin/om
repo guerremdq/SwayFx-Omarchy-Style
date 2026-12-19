@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run an Omarchy command with its environment: om omarchy-theme-set matrix
+export OMARCHY_PATH="$HOME/.local/share/omarchy-sway"
+export PATH="$OMARCHY_PATH/bin:$PATH"
+exec "$@"

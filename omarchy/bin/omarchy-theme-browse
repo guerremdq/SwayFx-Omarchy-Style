@@ -1,0 +1,32 @@
+#!/bin/bash
+# Browse the omarchy.org theme gallery with screenshots. Enter installs and applies.
+cache=$HOME/.cache/omarchy/theme-gallery; list=$cache/list.tsv; site=https://omarchy.org
+mkdir -p "$cache"
+if [[ $1 == --preview ]]; then
+  img=$cache/${2##*/}
+  if [[ ! -s $img ]]; then
+    tmp=$(mktemp "$cache/.img.XXXXXX"); trap 'rm -f "$tmp"' EXIT
+    curl -sfL -m 15 "$site$2" -o "$tmp" && mv "$tmp" "$img"
+  fi
+  if [[ -s $img ]]; then
+    kitten icat --clear --transfer-mode=memory --unicode-placeholder --stdin=no --place="${FZF_PREVIEW_COLUMNS}x$((FZF_PREVIEW_LINES - 2))@0x0" "$img" | sed '$d' | sed $'$s/$/\e[m/'
+  else echo "No preview available."; fi
+  echo; echo "$3"; exit
+fi
+if [[ ! -s $list || -n $(find "$list" -mmin +1440) ]]; then
+  echo "Loading themes..."
+  curl -sfL -m 20 "$site/themes/" | python3 -Ic '
+import sys, re, html
+for url, img, name in re.findall(r"<a href=\"(https://github\.com/[\w.-]+/[\w.-]+)\"[^>]*><img src=\"(/assets/themes/[\w.%-]+)\"[^>]*/?><span[^>]*>([^<]+)</span>", sys.stdin.read()):
+    print(" ".join(html.unescape(name).split()), url, img, sep="\t")' | sort -fu > "$list.new"
+  if [[ -s $list.new ]]; then mv "$list.new" "$list"; else rm -f "$list.new"; fi
+fi
+[[ -s $list ]] || { echo "Couldn't load the theme list. Check your connection."; exit 1; }
+msg="Enter: install and apply   Esc: close"
+while pick=$(fzf --delimiter=$'\t' --with-nth=1 --layout=reverse --prompt='Theme> ' --header="$msg" \
+    --preview "bash '$0' --preview {3} {2}" --preview-window='right,72%,border-left' < "$list"); do
+  clear; IFS=$'\t' read -r name url _ <<< "$pick"
+  if omarchy-theme-install "$url"; then msg="Now using $name.   Enter: try another   Esc: close"
+  else read -rsn1 -p "Press any key to go back."; msg="$name was not applied.   Enter: install and apply   Esc: close"; fi
+done
+exit 0

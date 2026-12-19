@@ -1,0 +1,4 @@
+#!/bin/sh
+# Omarchy command that is not set up (or not safe) on this machine.
+echo "${0##*/}: not available on this system" >&2
+exit 1

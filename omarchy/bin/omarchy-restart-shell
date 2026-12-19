@@ -1,0 +1,9 @@
+#!/bin/bash
+# Restart the Omarchy shell (bar, menus, dock). Refuses while the screen is locked.
+if [[ ${1:-} != --now ]]; then
+  [[ $(omarchy-shell lock isLocked 2>/dev/null) == true ]] && exit 1
+  exec swaymsg exec "$HOME/.local/bin/om omarchy-restart-shell --now" >/dev/null
+fi
+pkill -f 'bin/omarchy-launch-shell$'; pkill -f "quickshell -n -p $OMARCHY_PATH/shell"
+for _ in {1..30}; do pgrep -f "quickshell -n -p $OMARCHY_PATH/shell" >/dev/null || break; sleep 0.1; done
+exec omarchy-launch-shell

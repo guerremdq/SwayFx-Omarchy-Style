@@ -1,0 +1,28 @@
+#!/bin/bash
+# Small system jobs for the menu; the ones that ask questions run in a terminal
+set -u
+om=$HOME/.local/bin/om
+case ${1:-} in
+  snapshot-create)
+    read -rp "Name for this snapshot: " d; [[ -n $d ]] || exit 130
+    n=$(sudo snapper -c root create -c number -d "$d" -p) && echo "Snapshot $n saved." ;;
+  snapshot-list) sudo snapper -c root list --columns number,date,cleanup,description ;;
+  snapshot-restore) sudo limine-snapper-restore ;;
+  firmware)
+    command -v fwupdmgr >/dev/null || sudo pacman -S --needed fwupd || exit 1
+    fwupdmgr refresh --force; fwupdmgr update ;;
+  time) sudo systemctl restart systemd-timesyncd && sleep 2 && timedatectl ;;
+  timezone)
+    z=$(timedatectl list-timezones | omarchy-menu-select Timezone -- --width 520 --maxheight 520) && [[ -n $z ]] || exit 1
+    timedatectl set-timezone "$z" && { omarchy-shell -q omarchy.clock refresh; omarchy-notification-send "Timezone: $z"; } ;;
+  language)
+    l=$(awk '$2=="UTF-8"{print $1}' /usr/share/i18n/SUPPORTED | gum filter --placeholder "Language, e.g. en_US, de_DE, es_AR") && [[ -n $l ]] || exit 130
+    if ! locale -a | grep -qix "${l/UTF-8/utf8}"; then
+      grep -q "^$l UTF-8" /etc/locale.gen || echo "$l UTF-8" | sudo tee -a /etc/locale.gen >/dev/null
+      sudo locale-gen || exit 1
+    fi
+    # keep the separate formats (dates, money, paper); only the language changes
+    mapfile -t keep < <(grep -E '^LC_[A-Z]+=' /etc/locale.conf | grep -v '^LC_MESSAGES=' | tr -d '"')
+    sudo localectl set-locale "LANG=$l" "${keep[@]}" && echo "Language set to $l. It applies after you log out and in." ;;
+  *) echo "desktop-system: unknown job '${1:-}'" >&2; exit 2 ;;
+esac

@@ -1,0 +1,2 @@
+#!/bin/sh
+swaymsg -rt get_outputs | jq -r ".[]|select(.focused).name"

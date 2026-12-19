@@ -1,0 +1,6 @@
+#!/bin/sh
+# Pick a .txt file from ~/.config/snippets and copy its text.
+d=~/.config/snippets
+list() { cd "$d" && ls -- *.txt | sed 's/\.txt$//'; }
+n=$(list | ~/.local/bin/om omarchy-menu-select Snippets) || exit 0
+[ -f "$d/$n.txt" ] && wl-copy < "$d/$n.txt"

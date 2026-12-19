@@ -1,0 +1,16 @@
+#!/bin/bash
+# Show or set the default browser: omarchy-default-browser [name]
+ids="chromium chromium.desktop Chromium
+chrome google-chrome.desktop Chrome
+brave brave-browser.desktop Brave
+edge microsoft-edge.desktop Edge
+firefox firefox.desktop Firefox
+zen zen.desktop Zen
+vivaldi vivaldi-stable.desktop Vivaldi"
+if [[ -z ${1:-} ]]; then
+  now=$(omarchy-cmd-default-browser); awk -v d="$now" '$2==d{print $1; f=1} END{if(!f) print d}' <<< "$ids"; exit
+fi
+read -r _ id name < <(awk -v n="$1" '$1==n' <<< "$ids")
+[[ -n ${id:-} && ( -f /usr/share/applications/$id || -f $HOME/.local/share/applications/$id ) ]] || { omarchy-notification-send -u critical "$1 is not installed"; exit 1; }
+env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser "$id" || exit 1
+omarchy-notification-send "Default browser: $name"

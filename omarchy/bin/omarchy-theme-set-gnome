@@ -1,0 +1,77 @@
+#!/usr/bin/python3
+"""Colour GTK, Qt/KDE, btop, Alacritty, Foot and Neovim from the current Omarchy theme.
+Each app gets its own "omarchy-sway" colour file."""
+import os, re, shutil, subprocess, tomllib
+from pathlib import Path
+H = Path.home(); T = H / ".local/state/omarchy/current/theme"; D = Path(__file__).resolve().parent.parent / "default/app-colors"
+C = {"background": "#101315", "foreground": "#cacccc", "accent": "#7aa2f7", "red": "#f7768e", "green": "#9ece6a", "yellow": "#e0af68", "blue": "#7aa2f7"}
+try: C.update({k: v for k, v in tomllib.loads((T / "colors.toml").read_text()).items() if isinstance(v, str)})
+except (OSError, tomllib.TOMLDecodeError): raise SystemExit("No usable theme colours")
+bg, fg, accent = C["background"], C["foreground"], C["accent"]
+rgb = lambda h: [int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+mix = lambda a, b, p: "#%02x%02x%02x" % tuple(round(x * (1 - p) + y * p) for x, y in zip(rgb(a), rgb(b)))
+raised = C.get("lighter_background") or mix(bg, fg, .06); light = C.get("mode") == "light" or sum(rgb(bg)) > 382
+on = lambda c: bg if abs(sum(rgb(c)) - sum(rgb(bg))) > abs(sum(rgb(c)) - sum(rgb(fg))) else fg
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file() and path.read_text() == text: return
+    tmp = path.with_name(path.name + ".tmp"); tmp.write_text(text); os.replace(tmp, path)
+
+def gtk_color(name):
+    n = name.replace("-", "_")
+    if n.startswith("accent"): return on(accent) if "fg" in n else accent
+    if n.startswith(("destructive", "error")): return on(C["red"]) if "fg" in n else C["red"]
+    if n.startswith(("warning", "success")):
+        c = C["yellow"] if n.startswith("warning") else C["green"]
+        return mix(bg, c, .3) if "_bg" in n else c
+    if "fg" in n: return fg
+    return raised if n.startswith(("headerbar", "popover", "card", "overview", "sidebar")) else bg
+
+for v in ("3", "4"):
+    css = (D / f"gtk{v}.css").read_text()
+    css = re.sub(r"(@define-color\s+(\w+)\s+|--([\w-]+):\s*)#[0-9a-fA-F]{6}", lambda m: m[1] + gtk_color(m[2] or m[3]), css)
+    d = H / f".config/gtk-{v}.0"; write(d / "omarchy-sway.css", css)
+    main = d / "gtk.css"; text = main.read_text() if main.is_file() else ""
+    if "omarchy-sway.css" not in text: write(main, '@import url("omarchy-sway.css");\n' + text)
+
+# KDE apps such as Dolphin
+src = T / "qtengine.colors"
+if src.is_file():
+    def parse(text):
+        out, cur = {}, None
+        for line in text.splitlines():
+            if line.startswith("["): cur = out.setdefault(line.strip(), [])
+            elif cur is not None and line.strip() and not line.startswith("#"): cur.append(line)
+        return out
+    new = parse(src.read_text()); p = H / ".config/kdeglobals"; old = parse(p.read_text()) if p.is_file() else {}
+    keep = {k: v for k, v in old.items() if not k.startswith(("[Colors:", "[ColorEffects:"))}
+    scheme = {k: v for k, v in new.items() if k.startswith(("[Colors:", "[ColorEffects:"))}
+    dump = lambda d: "\n".join(k + "\n" + "\n".join(v) + "\n" for k, v in d.items())
+    write(H / ".local/share/color-schemes/omarchy-sway.colors", dump({"[General]": ["ColorScheme=omarchy-sway", "Name=Omarchy Sway"], **scheme}))
+    gen = [l for l in keep.pop("[General]", []) if not l.startswith(("ColorScheme=", "Name="))]
+    write(p, dump({"[General]": ["ColorScheme=omarchy-sway", "Name=Omarchy Sway"] + gen, **keep, **scheme}))
+    subprocess.run(["dbus-send", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", "int32:0", "int32:0"], stderr=subprocess.DEVNULL)
+button, dim = mix(bg, fg, .1), mix(fg, bg, .35)
+row = [fg, button, mix(bg, fg, .35), mix(bg, fg, .3), mix(bg, "#000000", .25), mix(bg, "#000000", .1), fg, fg, fg, bg, raised, "#000000",
+       mix(bg, accent, .35), fg, accent, accent, raised, bg, raised, fg, dim, accent]
+off = [mix(c, bg, .5) if i in (0, 6, 8, 13) else c for i, c in enumerate(row)]
+qt = "[ColorScheme]\n" + "".join(f"{n}_colors={', '.join(r)}\n" for n, r in (("active", row), ("disabled", off), ("inactive", row)))
+for v in ("5", "6"):
+    if (H / f".config/qt{v}ct").is_dir(): write(H / f".config/qt{v}ct/colors/omarchy-sway.conf", qt)
+
+# Terminal programs
+for name, dest in (("btop.theme", "btop/themes/omarchy-sway.theme"), ("alacritty.toml", "alacritty/themes/omarchy-sway.toml"), ("foot.ini", "foot/themes/omarchy-sway")):
+    if (T / name).is_file() and (H / ".config" / dest).parent.parent.is_dir(): write(H / ".config" / dest, (T / name).read_text())
+
+# Neovim follows the theme through a link; a file you wrote yourself is kept
+plugins = H / ".config/nvim/lua/plugins"; link = plugins / "theme.lua"; target = "../../../../.local/state/omarchy/current/theme/neovim.lua"
+if plugins.is_dir() and not link.is_symlink():
+    if link.exists():
+        if "aether.nvim" in link.read_text(): link.rename(H / ".config/nvim/theme.lua.before-omarchy")
+    if not link.exists(): link.symlink_to(target)
+
+if os.environ.get("DBUS_SESSION_BUS_ADDRESS") and shutil.which("gsettings"):
+    gs = lambda k, v: subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", k, v], stderr=subprocess.DEVNULL)
+    gs("color-scheme", "prefer-light" if light else "prefer-dark")
+    gs("gtk-theme", "Adwaita"); gs("gtk-theme", "adw-gtk3" if light else "adw-gtk3-dark")   # the switch makes open GTK apps reload

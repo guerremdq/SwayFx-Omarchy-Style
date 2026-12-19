@@ -1,0 +1,7 @@
+#!/bin/bash
+# Full-screen text effects; stays in the foreground until dismissed. "force" ignores the off switch.
+pgrep -f 'class org[.]omarchy[.]screensaver' >/dev/null && exit 0
+omarchy-toggle-enabled screensaver-off && [[ ${1:-} != force ]] && exit 1
+exec kitty --config NONE --class org.omarchy.screensaver --title Screensaver -o background=#000000 -o font_size=18 \
+  -o "font_family=JetBrainsMono Nerd Font" -o window_padding_width=0 -o confirm_os_window_close=0 -o mouse_hide_wait=0.1 -o cursor_blink_interval=0 \
+  -o update_check_interval=0 "$OMARCHY_PATH/bin/omarchy-screensaver"

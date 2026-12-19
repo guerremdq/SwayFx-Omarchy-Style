@@ -1,0 +1,6 @@
+#!/bin/bash
+# Update every downloaded theme. Themes you changed yourself are left alone.
+omarchy-theme-extras | while read -r t; do
+  printf '%-28s' "$(basename "$t")"
+  GIT_TERMINAL_PROMPT=0 git -C "$t" pull -q --ff-only </dev/null >/dev/null 2>&1 && echo ok || echo "skipped (changed locally, or not reachable)"
+done

@@ -1,0 +1,8 @@
+#!/bin/bash
+# Open files in the default editor
+editor=$(omarchy-default-editor)
+command -v "$editor" >/dev/null || editor=nvim
+case $editor in
+  nvim|vim|vi|nano|micro|helix|hx) exec omarchy-launch-tui "$editor" "$@" ;;
+  *) exec setsid omarchy-launch-app -- "$editor" "$@" ;;
+esac

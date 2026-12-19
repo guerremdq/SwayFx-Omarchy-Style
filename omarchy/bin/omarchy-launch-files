@@ -1,0 +1,4 @@
+#!/bin/sh
+# Open the file manager: Nautilus, or Dolphin if it isn't installed
+command -v nautilus >/dev/null && exec setsid nautilus --new-window "$@"
+exec setsid dolphin --new-window "$@"

@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Focus the previous window, or with --same-app cycle the current app's windows."""
+import json, subprocess, sys
+
+def leaves(node):
+    if node.get("name") in ("__i3", "__i3_scratch"):
+        return
+    kids = {c["id"]: c for c in node["nodes"] + node["floating_nodes"]}
+    if not kids:
+        if node.get("pid"):
+            yield node
+        return
+    for i in node["focus"]:          # most recently focused first
+        if i in kids:
+            yield from leaves(kids[i])
+
+def app(n):
+    return n.get("app_id") or (n.get("window_properties") or {}).get("class")
+
+tree = json.loads(subprocess.check_output(["swaymsg", "-rt", "get_tree"]))
+wins = list(leaves(tree))
+if "--same-app" in sys.argv and wins:
+    wins = [w for w in wins if app(w) == app(wins[0])]
+    target = wins[-1]                # least recent, so repeats visit them all
+else:
+    target = wins[1] if len(wins) > 1 else None
+if target and "--print" in sys.argv:
+    print(app(target), target["id"])
+elif target:
+    subprocess.run(["swaymsg", f"[con_id={target['id']}] focus"], check=True, stdout=subprocess.DEVNULL)

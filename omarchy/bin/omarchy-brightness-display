@@ -1,0 +1,4 @@
+#!/bin/sh
+# Turn the screens off and on; there is no backlight to dim on this desktop
+case $1 in off|on) exec swaymsg -q "output * power $1" ;; esac
+exit 1

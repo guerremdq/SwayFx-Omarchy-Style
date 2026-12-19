@@ -1,0 +1,26 @@
+#!/bin/bash
+# SwayFX looks: blur, rounded corners, animations. Does nothing on plain Sway.
+#   sway-effects                         apply the saved choices
+#   sway-effects corners rounded|sharp   animations on|off   blur on|off
+# With only a name, prints the current choice.
+d=$HOME/.local/state/omarchy/settings
+fx(){ swaymsg -rt get_version | grep -q sway_original_version; }
+get(){ cat "$d/window-$1" 2>/dev/null || case $1 in corners) echo rounded;; *) echo on;; esac; }
+case ${1:-apply} in
+  available) fx; exit ;;
+  corners|animations|blur)
+    [[ -n ${2:-} ]] || { get "$1"; exit; }
+    case $1:$2 in corners:rounded|corners:sharp|animations:on|animations:off|blur:on|blur:off) ;; *) echo "unknown choice: $2" >&2; exit 2;; esac
+    mkdir -p "$d"; echo "$2" > "$d/window-$1" ;;
+  apply) ;;
+  *) echo "usage: sway-effects [corners|animations|blur [choice]]" >&2; exit 2 ;;
+esac
+fx || exit 0
+[[ $(get corners) == rounded ]] && r=6 || r=0
+[[ $(get animations) == on ]] && a=250 || a=0
+[[ $(get blur) == on ]] && b=enable || b=disable
+cmd="corner_radius $r; animation_duration_ms $a; blur $b; blur_xray disable; blur_passes 3; blur_radius 4; blur_noise 0.01; blur_brightness 0.85; shadows disable"
+for l in bar dock dock-apps notifications osd polkit reminders clipboard emojis keyboard-panel; do
+  cmd+="; layer_effects \"omarchy-$l\" \"blur $b\"; layer_effects \"omarchy-$l\" \"blur_ignore_transparent enable\""
+done
+swaymsg "$cmd" >/dev/null

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Make the focused window solid, or let it follow the general setting again
+id=$(swaymsg -rt get_tree | jq '[..|objects|select(.focused==true and .pid!=null)][0].id // empty')
+[ -n "$id" ] && swaymsg "[con_id=$id] mark --add --toggle _solid_$id" >/dev/null

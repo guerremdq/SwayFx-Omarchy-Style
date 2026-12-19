@@ -1,0 +1,13 @@
+#!/bin/bash
+# Show or set the default text editor: omarchy-default-editor [command]
+file=$HOME/.local/state/omarchy/defaults/editor
+if [[ -z ${1:-} ]]; then cat "$file" 2>/dev/null || echo nvim; exit; fi
+command -v "$1" >/dev/null || { omarchy-notification-send -u critical "$1 is not installed"; exit 1; }
+mkdir -p "${file%/*}"; echo "$1" > "$file"
+case $1 in nvim) ids="org.neovim.nvim nvim" ;; code) ids="code-oss code" ;; zeditor) ids="dev.zed.Zed zed" ;; helix) ids="Helix helix" ;; gnome-text-editor) ids="org.gnome.TextEditor" ;; *) ids=$1 ;; esac
+for id in $ids; do
+  [[ -f /usr/share/applications/$id.desktop ]] || continue
+  xdg-mime default "$id.desktop" text/plain text/markdown text/x-python text/x-csrc application/x-shellscript application/json application/toml application/yaml text/x-log
+  break
+done
+omarchy-notification-send "Default editor: $1"

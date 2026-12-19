@@ -1,0 +1,11 @@
+#!/bin/bash
+# Starts Omarchy's shell under Sway and brings it back if it crashes.
+export OMARCHY_PATH="$HOME/.local/share/omarchy-sway" PATH="$HOME/.local/share/omarchy-sway/bin:$PATH"
+export OMARCHY_STARTUP_BACKGROUND=$(readlink -f ~/.local/state/omarchy/current/background) OMARCHY_STARTUP_NO_INTRO=1
+export OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="$QT_QPA_PLATFORMTHEME" QT_QPA_PLATFORMTHEME="" QT_NO_XDG_DESKTOP_PORTAL=1
+export QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1
+for try in 1 2 3 4 5; do
+  quickshell -n -p "$OMARCHY_PATH/shell" && exit 0
+  swaymsg -t get_version >/dev/null 2>&1 || exit 0
+  sleep 1
+done
