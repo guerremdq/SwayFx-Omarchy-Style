@@ -152,8 +152,19 @@ Item {
     MouseArea {
       anchors.fill: parent
       hoverEnabled: true
+      // The compositor repeats the pointer's position when the display's power
+      // changes. Only a pointer that really moved may light the panel, or the
+      // lock would blank and wake in a loop.
+      property real lastX: -1
+      property real lastY: -1
       onClicked: { root.wakeRequested(); root.forcePasswordFocus() }
-      onPositionChanged: root.wakeRequested()
+      onPositionChanged: function(mouse) {
+        var known = lastX >= 0
+        var moved = mouse.x !== lastX || mouse.y !== lastY
+        lastX = mouse.x
+        lastY = mouse.y
+        if (known && moved) root.wakeRequested()
+      }
     }
 
     BorderSurface {
